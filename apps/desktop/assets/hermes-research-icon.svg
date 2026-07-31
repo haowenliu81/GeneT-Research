@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="tile" x1="176" y1="126" x2="856" y2="904" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#102a43"/>
+      <stop offset=".55" stop-color="#0f4f67"/>
+      <stop offset="1" stop-color="#159a9c"/>
+    </linearGradient>
+    <linearGradient id="dna" x1="390" y1="244" x2="634" y2="814" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#e8fbfb"/>
+    </linearGradient>
+    <linearGradient id="badge" x1="716" y1="194" x2="856" y2="348" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ff7a59"/>
+      <stop offset="1" stop-color="#ff4f3a"/>
+    </linearGradient>
+    <filter id="tile-shadow" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="0" dy="26" stdDeviation="30" flood-color="#09263b" flood-opacity=".3"/>
+    </filter>
+    <filter id="badge-shadow" x="-40%" y="-40%" width="180%" height="180%">
+      <feDropShadow dx="0" dy="9" stdDeviation="12" flood-color="#07243a" flood-opacity=".3"/>
+    </filter>
+  </defs>
+
+  <rect
+    x="78"
+    y="78"
+    width="868"
+    height="868"
+    rx="206"
+    fill="url(#tile)"
+    filter="url(#tile-shadow)"
+  />
+  <rect
+    x="92"
+    y="92"
+    width="840"
+    height="840"
+    rx="194"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity=".16"
+    stroke-width="4"
+  />
+
+  <path
+    d="M166 286c93-121 223-180 375-176 135 4 245 55 329 153"
+    fill="none"
+    stroke="#ffffff"
+    stroke-opacity=".075"
+    stroke-width="40"
+    stroke-linecap="round"
+  />
+  <circle
+    cx="512"
+    cy="522"
+    r="337"
+    fill="none"
+    stroke="#63d5d7"
+    stroke-opacity=".08"
+    stroke-width="2"
+  />
+
+  <g
+    fill="none"
+    stroke="url(#dna)"
+    stroke-width="48"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  >
+    <path d="M388 244c0 94 57 131 124 178s124 84 124 178-57 131-124 178-124 84-124 178"/>
+    <path d="M636 244c0 94-57 131-124 178s-124 84-124 178 57 131 124 178 124 84 124 178"/>
+  </g>
+  <g
+    stroke="#ffffff"
+    stroke-opacity=".94"
+    stroke-width="25"
+    stroke-linecap="round"
+  >
+    <path d="M426 319h172"/>
+    <path d="M405 424h214"/>
+    <path d="M397 531h230"/>
+    <path d="M406 638h212"/>
+    <path d="M428 743h168"/>
+    <path d="M452 842h120"/>
+  </g>
+
+  <g filter="url(#badge-shadow)">
+    <circle cx="786" cy="262" r="101" fill="url(#badge)"/>
+    <circle
+      cx="786"
+      cy="262"
+      r="94"
+      fill="none"
+      stroke="#ffffff"
+      stroke-width="8"
+      stroke-opacity=".98"
+    />
+    <path
+      d="M758 204h56M771 207v39l-35 65c-8 16 2 29 20 29h60c18 0 28-13 20-29l-35-65v-39"
+      fill="none"
+      stroke="#ffffff"
+      stroke-width="11"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <path
+      d="M752 306c17-13 30 7 47-5 8-6 17-8 25-7l11 21c7 14-2 25-18 25h-62c-16 0-25-11-18-25l7-13c3 2 5 3 8 4z"
+      fill="#ffffff"
+      fill-opacity=".95"
+    />
+    <circle cx="777" cy="278" r="7" fill="#ffffff"/>
+    <circle cx="801" cy="264" r="5" fill="#ffffff"/>
+  </g>
+</svg>

@@ -1,0 +1,3 @@
+# Install this file with the exact Python interpreter used by the 9809 service.
+# Compile/pin it with the server repository's existing dependency workflow.
+langchain-openai

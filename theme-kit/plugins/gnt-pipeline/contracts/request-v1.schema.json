@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gnt-pipeline:request-v1",
+  "title": "GNT Pipeline Request v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "case_text", "analysis_mode", "files", "reference_genome"],
+  "properties": {
+    "schema_version": {"const": "request-v1"},
+    "case_text": {"type": "string", "minLength": 1, "maxLength": 50000},
+    "analysis_mode": {"enum": ["phenotype_only", "single", "family"]},
+    "reference_genome": {"enum": ["auto", "GRCh37", "GRCh38"]},
+    "patient_id": {"type": ["string", "null"], "maxLength": 128},
+    "files": {
+      "type": "array",
+      "minItems": 0,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "workspace_ref"],
+        "properties": {
+          "role": {"enum": ["vcf", "proband_vcf", "father_vcf", "mother_vcf"]},
+          "workspace_ref": {"type": "string", "minLength": 1}
+        }
+      }
+    }
+  }
+}

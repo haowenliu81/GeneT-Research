@@ -1,0 +1,45 @@
+{
+  "name": "@hermes/canvas",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Hermes Canvas primitives and host runtime for agent-generated interactive artifacts.",
+  "type": "module",
+  "license": "MIT",
+  "files": [
+    "src",
+    "LICENSE",
+    "UPSTREAM.md"
+  ],
+  "exports": {
+    ".": "./src/index.tsx",
+    "./runtime": "./src/runtime.tsx"
+  },
+  "types": "./src/index.tsx",
+  "scripts": {
+    "typecheck": "tsc -p . --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "check": "npm run typecheck && npm run test"
+  },
+  "peerDependencies": {
+    "react": "^18.3.1 || ^19.0.0",
+    "react-dom": "^18.3.1 || ^19.0.0"
+  },
+  "dependencies": {
+    "@mantine/charts": "7.17.8",
+    "@mantine/core": "7.17.8",
+    "@mantine/hooks": "7.17.8",
+    "recharts": "2.15.4"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^6.9.1",
+    "@testing-library/react": "^16.3.2",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "jsdom": "^29.1.1",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
+    "typescript": "^6.0.3",
+    "vite": "^8.0.10",
+    "vitest": "^4.1.5"
+  }
+}

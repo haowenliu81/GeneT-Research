@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gnt-pipeline:task-v1",
+  "title": "GNT Pipeline Task v1",
+  "type": "object",
+  "required": ["schema_version", "tool_call_id", "status", "progress", "created_at", "updated_at"],
+  "properties": {
+    "schema_version": {"const": "task-v1"},
+    "tool_call_id": {"type": "string"},
+    "pipeline_task_id": {"type": ["string", "null"]},
+    "status": {"enum": ["submitting", "queued", "running", "done", "error", "cancelled", "timeout"]},
+    "stage": {"type": ["string", "null"]},
+    "progress": {"type": "number", "minimum": 0, "maximum": 1},
+    "result": {"type": ["object", "null"]},
+    "error": {"type": ["string", "null"]},
+    "created_at": {"type": "string"},
+    "updated_at": {"type": "string"}
+  }
+}

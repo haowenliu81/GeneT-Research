@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:gnt-pipeline:tool-result-v1",
+  "title": "GNT Pipeline Tool Result v1",
+  "type": "object",
+  "required": ["schema_version", "status", "clinical_notice"],
+  "properties": {
+    "schema_version": {"const": "tool-result-v1"},
+    "status": {"enum": ["queued", "running", "done", "partial_success", "error", "cancelled"]},
+    "aggregate_status": {"enum": ["done", "partial_success"]},
+    "pipeline_task_id": {"type": "string"},
+    "patient": {"type": "object"},
+    "summary": {"type": "object"},
+    "artifacts": {"type": "array"},
+    "warnings": {"type": "array", "items": {"type": "string"}},
+    "retryable_modules": {
+      "type": "array",
+      "items": {"enum": ["medreason", "bioreason", "crossvalidation"]}
+    },
+    "full_result_available": {"type": "boolean"},
+    "error": {"type": "object"},
+    "clinical_notice": {"type": "string"},
+    "agent_instruction": {"type": "string"}
+  }
+}

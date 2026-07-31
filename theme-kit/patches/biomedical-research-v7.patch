@@ -1,0 +1,3789 @@
+diff --git a/apps/desktop/src/app/chat/composer/hooks/use-composer-queue.ts b/apps/desktop/src/app/chat/composer/hooks/use-composer-queue.ts
+index 9d54e17..2150d1e 100644
+--- a/apps/desktop/src/app/chat/composer/hooks/use-composer-queue.ts
++++ b/apps/desktop/src/app/chat/composer/hooks/use-composer-queue.ts
+@@ -1,6 +1,7 @@
+ import { type RefObject, useCallback, useEffect, useRef, useState } from 'react'
+ 
+ import { useI18n } from '@/i18n'
++import { validateGntSubmission } from '@/lib/gnt-pipeline'
+ import { triggerHaptic } from '@/lib/haptics'
+ import { useSessionSlice } from '@/lib/use-session-slice'
+ import { type ComposerAttachment } from '@/store/composer'
+@@ -17,6 +18,7 @@ import {
+   shouldAutoDrain,
+   updateQueuedPrompt
+ } from '@/store/composer-queue'
++import { $gntComposerSettings } from '@/store/gnt-pipeline'
+ import { notify } from '@/store/notifications'
+ 
+ import { cloneAttachments, type QueueEditState } from '../composer-utils'
+@@ -171,7 +173,24 @@ export function useComposerQueue({
+       return false
+     }
+ 
+-    if (!enqueueQueuedPrompt(activeQueueSessionKey, { text, attachments })) {
++    const settings = $gntComposerSettings.get()
++
++    const gntValidation =
++      scope.target === 'main' && settings.enabled ? validateGntSubmission(text, attachments, settings) : null
++
++    if (gntValidation?.error) {
++      notify({ kind: 'error', title: '罕见病诊断信息不完整', message: gntValidation.error })
++
++      return false
++    }
++
++    if (
++      !enqueueQueuedPrompt(activeQueueSessionKey, {
++        text,
++        attachments,
++        ...(gntValidation?.context ? { gntPipeline: gntValidation.context } : {})
++      })
++    ) {
+       return false
+     }
+ 
+@@ -180,7 +199,7 @@ export function useComposerQueue({
+     triggerHaptic('selection')
+ 
+     return true
+-  }, [activeQueueSessionKey, attachments, clearDraft, draftRef, scope.attachments])
++  }, [activeQueueSessionKey, attachments, clearDraft, draftRef, scope.attachments, scope.target])
+ 
+   // All queue drain paths share one lock + send-then-remove sequence.
+   // `pickEntry` lets each caller choose head, by-id, or skip-edited.
+@@ -205,6 +224,7 @@ export function useComposerQueue({
+           onSubmit(entry.text, {
+             attachments: entry.attachments,
+             fromQueue: true,
++            gntPipeline: entry.gntPipeline,
+             sessionId: drainRuntimeSessionId,
+             storedSessionId: drainQueueSessionKey
+           })
+diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
+index ce0e43d..e082ed6 100644
+--- a/apps/desktop/src/app/chat/composer/index.tsx
++++ b/apps/desktop/src/app/chat/composer/index.tsx
+@@ -9,11 +9,14 @@ import { useI18n } from '@/i18n'
+ import { chatMessageText } from '@/lib/chat-messages'
+ import { sanitizeComposerInput } from '@/lib/composer-input-sanitize'
+ import { DATA_IMAGE_URL_RE } from '@/lib/embedded-images'
++import { isVcfAttachment, validateGntSubmission } from '@/lib/gnt-pipeline'
+ import { triggerHaptic } from '@/lib/haptics'
+ import { cn } from '@/lib/utils'
+ import { browseBackward, browseForward, deriveUserHistory, isBrowsingHistory } from '@/store/composer-input-history'
+ import { POPOUT_WIDTH_REM } from '@/store/composer-popout'
+ import { removeQueuedPrompt } from '@/store/composer-queue'
++import { $gntComposerSettings, $gntPluginStatus } from '@/store/gnt-pipeline'
++import { notify } from '@/store/notifications'
+ import { toggleReview } from '@/store/review'
+ import { $gatewayState } from '@/store/session'
+ import { $threadScrolledUp } from '@/store/thread-scroll'
+@@ -27,6 +30,7 @@ import { COMPOSER_AREAS, runComposerMiddleware } from './contrib'
+ import { ComposerControls } from './controls'
+ import { COMPOSER_DROP_ACTIVE_CLASS, COMPOSER_DROP_FADE_CLASS } from './drop-affordance'
+ import { markActiveComposer } from './focus'
++import { GntModeButton, GntModePanel } from './gnt-mode'
+ import { HelpHint } from './help-hint'
+ import { useAtCompletions } from './hooks/use-at-completions'
+ import { useComposerBranch } from './hooks/use-composer-branch'
+@@ -84,6 +88,10 @@ export function ChatBar({
+   onSubmit: onSubmitProp,
+   onTranscribeAudio
+ }: ChatBarProps) {
++  // Which live composer this instance IS (main | tile) — its attachment set,
++  // focus-bus key, and awaiting-input edge. Main scope = the legacy globals.
++  const scope = useComposerScope()
++
+   // Every send (typed, queued, voice) passes through the contributed
+   // middleware chain first — rewrite / pass-through / cancel. Empty chain =
+   // exact pass-through, so surfaces without contributions are byte-identical.
+@@ -95,15 +103,44 @@ export function ChatBar({
+         return false
+       }
+ 
+-      return onSubmitProp(draft.text, { ...options, attachments: draft.attachments })
++      let gntPipeline = options?.gntPipeline
++      const settings = $gntComposerSettings.get()
++
++      if (!gntPipeline && scope.target === 'main' && settings.enabled) {
++        if ($gntPluginStatus.get() !== 'ready') {
++          notify({
++            kind: 'error',
++            title: 'GNT Pipeline 尚未就绪',
++            message: '请等待连接检查完成；若持续失败，请确认插件已启用并配置 GNT_PIPELINE_URL。'
++          })
++
++          return false
++        }
++
++        const validation = validateGntSubmission(draft.text, draft.attachments ?? [], settings)
++
++        if (validation.error) {
++          notify({ kind: 'error', title: '罕见病诊断信息不完整', message: validation.error })
++
++          return false
++        }
++
++        gntPipeline = validation.context
++      }
++
++      return onSubmitProp(draft.text, { ...options, attachments: draft.attachments, gntPipeline })
+     },
+-    [onSubmitProp]
++    [onSubmitProp, scope.target]
+   )
+ 
+-  // Which live composer this instance IS (main | tile) — its attachment set,
+-  // focus-bus key, and awaiting-input edge. Main scope = the legacy globals.
+-  const scope = useComposerScope()
+   const attachments = useStore(scope.attachments.$attachments)
++  const gntComposerSettings = useStore($gntComposerSettings)
++
++  const standardAttachments =
++    gntComposerSettings.enabled && gntComposerSettings.analysisMode !== 'phenotype_only'
++      ? attachments.filter(attachment => !isVcfAttachment(attachment))
++      : attachments
++
+   const scrolledUp = useStore($threadScrolledUp)
+   const autoSpeak = useStore($autoSpeakReplies)
+   // The turn is parked on the user (clarify / approval / sudo / secret). Esc must
+@@ -960,6 +997,14 @@ export function ChatBar({
+                     additions beside the "+" menu and before the controls.
+                     All four render nothing until something contributes. */}
+                 <ContribSlot area={COMPOSER_AREAS.top} />
++                {scope.target === 'main' && (
++                  <GntModePanel
++                    attachments={attachments}
++                    caseText={draftRef.current}
++                    onPickFiles={onPickFiles}
++                    onRemoveAttachment={onRemoveAttachment}
++                  />
++                )}
+                 <VoiceActivity state={voiceActivityState} />
+                 <VoicePlaybackActivity />
+                 {queueEdit && editingQueuedPrompt && (
+@@ -986,7 +1031,9 @@ export function ChatBar({
+                     </div>
+                   </div>
+                 )}
+-                {attachments.length > 0 && <AttachmentList attachments={attachments} onRemove={onRemoveAttachment} />}
++                {standardAttachments.length > 0 && (
++                  <AttachmentList attachments={standardAttachments} onRemove={onRemoveAttachment} />
++                )}
+                 <div
+                   className={cn(
+                     'grid w-full',
+@@ -994,13 +1041,23 @@ export function ChatBar({
+                       ? 'grid-cols-[auto_1fr] gap-(--composer-row-gap) [grid-template-areas:"input_input"_"menu_controls"]'
+                       : 'grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'
+                   )}
++                  data-slot="composer-layout"
+                 >
+-                  <div className="flex translate-y-[3px] items-start gap-(--composer-control-gap) self-start [grid-area:menu]">
++                  <div
++                    className="flex translate-y-[3px] items-start gap-(--composer-control-gap) self-start [grid-area:menu]"
++                    data-slot="composer-leading"
++                  >
+                     {contextMenu}
++                    {scope.target === 'main' && <GntModeButton />}
+                     <ContribSlot area={COMPOSER_AREAS.leading} />
+                   </div>
+-                  <div className="min-w-0 [grid-area:input]">{input}</div>
+-                  <div className="flex items-center justify-end gap-(--composer-control-gap) [grid-area:controls]">
++                  <div className="min-w-0 [grid-area:input]" data-slot="composer-input-area">
++                    {input}
++                  </div>
++                  <div
++                    className="flex items-center justify-end gap-(--composer-control-gap) [grid-area:controls]"
++                    data-slot="composer-actions"
++                  >
+                     <ContribSlot area={COMPOSER_AREAS.actions} />
+                     {controls}
+                   </div>
+diff --git a/apps/desktop/src/app/chat/composer/types.ts b/apps/desktop/src/app/chat/composer/types.ts
+index 24abcf3..3e35d61 100644
+--- a/apps/desktop/src/app/chat/composer/types.ts
++++ b/apps/desktop/src/app/chat/composer/types.ts
+@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
+ 
+ import type { SubmitTextOptions } from '@/app/session/hooks/use-prompt-actions/utils'
+ import type { HermesGateway } from '@/hermes'
++import type { GntFileRole } from '@/lib/gnt-pipeline'
+ 
+ import type { DroppedFile } from '../hooks/use-composer-actions'
+ 
+@@ -47,7 +48,7 @@ export interface ChatBarProps {
+   onAttachImageBlob?: (blob: Blob) => Promise<boolean | void> | boolean | void
+   onAttachDroppedItems?: (candidates: DroppedFile[]) => Promise<boolean | void> | boolean | void
+   onPasteClipboardImage?: (opts?: { silent?: boolean }) => Promise<boolean> | void
+-  onPickFiles?: () => void
++  onPickFiles?: (gntRole?: GntFileRole) => void
+   onPickFolders?: () => void
+   onPickImages?: () => void
+   onRemoveAttachment?: (id: string) => void
+diff --git a/apps/desktop/src/app/chat/hooks/use-composer-actions.ts b/apps/desktop/src/app/chat/hooks/use-composer-actions.ts
+index 3c31f40..6aaba30 100644
+--- a/apps/desktop/src/app/chat/hooks/use-composer-actions.ts
++++ b/apps/desktop/src/app/chat/hooks/use-composer-actions.ts
+@@ -6,6 +6,7 @@ import { formatRefValue } from '@/components/assistant-ui/directive-text'
+ import { useI18n } from '@/i18n'
+ import { attachmentId, contextPath, pathLabel } from '@/lib/chat-runtime'
+ import { readDesktopFileDataUrl, selectDesktopPaths } from '@/lib/desktop-fs'
++import { type GntFileRole, isVcfAttachment } from '@/lib/gnt-pipeline'
+ import { normalize } from '@/lib/text'
+ import {
+   addComposerAttachment,
+@@ -332,11 +333,13 @@ export function useComposerActions({
+   )
+ 
+   const pickContextPaths = useCallback(
+-    async (kind: 'file' | 'folder') => {
++    async (kind: 'file' | 'folder', options?: { gntRole?: GntFileRole; multiple?: boolean; title?: string }) => {
+       const paths = await selectDesktopPaths({
+-        title: kind === 'file' ? 'Add files as context' : 'Add folders as context',
++        title: options?.title || (kind === 'file' ? 'Add files as context' : 'Add folders as context'),
+         defaultPath: currentCwd || undefined,
+-        directories: kind === 'folder'
++        directories: kind === 'folder',
++        filters: options?.gntRole ? [{ name: 'VCF genotype files', extensions: ['vcf', 'gz'] }] : undefined,
++        multiple: options?.multiple
+       })
+ 
+       if (!paths?.length) {
+@@ -346,11 +349,22 @@ export function useComposerActions({
+       for (const path of paths) {
+         const rel = contextPath(path, currentCwd)
+ 
++        if (options?.gntRole && !isVcfAttachment({ kind: 'file', label: path })) {
++          notify({
++            kind: 'warning',
++            title: '请选择 VCF 文件',
++            message: '罕见病家系槽位仅接受 .vcf 或 .vcf.gz 文件。'
++          })
++
++          continue
++        }
++
+         attachToMain({
+           id: attachmentId(kind, rel),
+           kind,
+           label: pathLabel(path),
+           detail: rel,
++          gntRole: options?.gntRole,
+           refText: `@${kind}:${formatRefValue(rel)}`,
+           path
+         })
+diff --git a/apps/desktop/src/app/chat/index.tsx b/apps/desktop/src/app/chat/index.tsx
+index 675d17b..7b2deb0 100644
+--- a/apps/desktop/src/app/chat/index.tsx
++++ b/apps/desktop/src/app/chat/index.tsx
+@@ -18,6 +18,7 @@ import { getGlobalModelOptions, type HermesGateway } from '@/hermes'
+ import { useI18n } from '@/i18n'
+ import type { ChatMessage } from '@/lib/chat-messages'
+ import { quickModelOptions, sessionTitle } from '@/lib/chat-runtime'
++import type { GntFileRole } from '@/lib/gnt-pipeline'
+ import { useIncrementalExternalStoreRuntime } from '@/lib/incremental-external-store-runtime'
+ import { cn } from '@/lib/utils'
+ import { migrateSessionDraft } from '@/store/composer'
+@@ -73,7 +74,7 @@ interface ChatViewProps extends Omit<React.ComponentProps<'div'>, 'onSubmit'> {
+   onAttachImageBlob: (blob: Blob) => Promise<boolean | void> | boolean | void
+   onAttachDroppedItems: (candidates: DroppedFile[]) => Promise<boolean | void> | boolean | void
+   onPasteClipboardImage: (opts?: { silent?: boolean }) => Promise<boolean> | void
+-  onPickFiles: () => void
++  onPickFiles: (gntRole?: GntFileRole) => void
+   onPickFolders: () => void
+   onPickImages: () => void
+   onRemoveAttachment: (id: string) => void
+diff --git a/apps/desktop/src/app/chat/right-rail/preview.tsx b/apps/desktop/src/app/chat/right-rail/preview.tsx
+index 31fc5f6..ac21cb4 100644
+--- a/apps/desktop/src/app/chat/right-rail/preview.tsx
++++ b/apps/desktop/src/app/chat/right-rail/preview.tsx
+@@ -105,12 +105,13 @@ export function ChatPreviewRail({ onRestartServer, setTitlebarToolGroup }: ChatP
+     >
+       <div
+         className={cn(
+-          'group/rail-tabs flex h-(--titlebar-height) shrink-0 bg-(--ui-sidebar-surface-background)',
++          'file-preview-tab-strip group/rail-tabs flex shrink-0 bg-(--ui-sidebar-surface-background)',
+           PANE_TAB_STRIP_LINE
+         )}
++        data-slot="file-preview-tab-strip"
+       >
+         <div
+-          className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
++          className="file-preview-tab-scroll flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+           role="tablist"
+         >
+           {tabs.map((tab, index) => {
+@@ -122,19 +123,40 @@ export function ChatPreviewRail({ onRestartServer, setTitlebarToolGroup }: ChatP
+             return (
+               <ContextMenu key={tab.id}>
+                 <ContextMenuTrigger asChild>
+-                  <PaneTab active={active} dirty={dirty} onClose={() => closeRightRailTab(tab.id)}>
++                  <PaneTab
++                    active={active}
++                    className="file-preview-tab"
++                    data-dirty={dirty || undefined}
++                    onClose={() => closeRightRailTab(tab.id)}
++                  >
+                     <Tip label={tab.target.path || tab.target.url || tab.label}>
+                       <PaneTabLabel
+                         aria-selected={active}
+                         as="button"
+-                        className="normal-case tracking-normal"
++                        className="file-preview-tab-label normal-case tracking-normal"
+                         onClick={() => selectRightRailTab(tab.id)}
+                         role="tab"
+                         type="button"
+                       >
+-                        {tab.label}
++                        <span aria-hidden className="file-preview-tab-icon">
++                          <Codicon name="file" size="0.75rem" />
++                        </span>
++                        <span className="min-w-0 truncate">{tab.label}</span>
+                       </PaneTabLabel>
+                     </Tip>
++                    <button
++                      aria-label={`${t.common.close}: ${tab.label}`}
++                      className="file-preview-tab-close"
++                      onClick={event => {
++                        event.preventDefault()
++                        event.stopPropagation()
++                        closeRightRailTab(tab.id)
++                      }}
++                      onPointerDown={event => event.stopPropagation()}
++                      type="button"
++                    >
++                      <Codicon name="close" size="0.6875rem" />
++                    </button>
+                   </PaneTab>
+                 </ContextMenuTrigger>
+                 <ContextMenuContent>
+@@ -157,7 +179,7 @@ export function ChatPreviewRail({ onRestartServer, setTitlebarToolGroup }: ChatP
+         </div>
+         <button
+           aria-label={t.preview.closePane}
+-          className="mr-1.5 grid size-6 shrink-0 self-center place-items-center rounded-md text-(--ui-text-tertiary) opacity-0 transition-opacity hover:bg-(--ui-control-hover-background) hover:text-foreground focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring group-hover/rail-tabs:opacity-100 [-webkit-app-region:no-drag]"
++          className="file-preview-pane-close mr-1 grid size-7 shrink-0 self-center place-items-center rounded-lg text-(--ui-text-tertiary) transition-colors hover:bg-(--ui-control-hover-background) hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sidebar-ring [-webkit-app-region:no-drag]"
+           onClick={closeRightRail}
+           type="button"
+         >
+diff --git a/apps/desktop/src/app/chat/session-tile.tsx b/apps/desktop/src/app/chat/session-tile.tsx
+index efb326e..a2552f5 100644
+--- a/apps/desktop/src/app/chat/session-tile.tsx
++++ b/apps/desktop/src/app/chat/session-tile.tsx
+@@ -170,7 +170,13 @@ function TileChat({
+           onDismissError={actions.dismissError}
+           onEdit={actions.editMessage}
+           onPasteClipboardImage={opts => composer.pasteClipboardImage(opts)}
+-          onPickFiles={() => void composer.pickContextPaths('file')}
++          onPickFiles={gntRole =>
++            void composer.pickContextPaths('file', {
++              gntRole,
++              multiple: gntRole ? false : undefined,
++              title: gntRole ? '为家庭成员选择 VCF 文件' : undefined
++            })
++          }
+           onPickFolders={() => void composer.pickContextPaths('folder')}
+           onPickImages={() => void composer.pickImages()}
+           onReload={actions.reloadFromMessage}
+diff --git a/apps/desktop/src/app/chat/sidebar/index.tsx b/apps/desktop/src/app/chat/sidebar/index.tsx
+index 8add602..f48e101 100644
+--- a/apps/desktop/src/app/chat/sidebar/index.tsx
++++ b/apps/desktop/src/app/chat/sidebar/index.tsx
+@@ -1,6 +1,7 @@
+ import { KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+ import { useStore } from '@nanostores/react'
++import { IconDna2 } from '@tabler/icons-react'
+ import type * as React from 'react'
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+ import { useLocation } from 'react-router-dom'
+@@ -97,6 +98,7 @@ import {
+   setCurrentCwd
+ } from '@/store/session'
+ import { $focusedStoredSessionId, $workingSessionIds, type SplitDir } from '@/store/session-states'
++import { useTheme } from '@/themes'
+ 
+ import {
+   type AppView,
+@@ -254,6 +256,7 @@ export function ChatSidebar({
+   onTriggerCronJob
+ }: ChatSidebarProps) {
+   const { t } = useI18n()
++  const { themeName } = useTheme()
+   const s = t.sidebar
+   const { pathname } = useLocation()
+   // Contributed nav rows (plugins pairing a page with a sidebar entry) render
+@@ -1096,6 +1099,18 @@ export function ChatSidebar({
+     >
+       <SidebarContent className="gap-0 overflow-hidden bg-transparent px-2.5">
+         <SidebarGroup className="shrink-0 p-0 pb-2 pt-[calc(var(--titlebar-height)+0.375rem)]">
++          {themeName === 'biomedical' && (
++            <div data-slot="biomedical-sidebar-brand">
++              <span data-slot="biomedical-sidebar-mark">
++                <IconDna2 aria-hidden stroke={1.8} />
++              </span>
++              <span data-slot="biomedical-sidebar-name">
++                <strong>Hermes Research</strong>
++                <small>Biomedical AI Agent</small>
++              </span>
++              <span aria-label="Research workspace ready" data-slot="biomedical-sidebar-status" />
++            </div>
++          )}
+           <SidebarGroupContent>
+             <SidebarMenu className="gap-px">
+               {[...SIDEBAR_NAV, ...contributedNav].map(item => {
+diff --git a/apps/desktop/src/app/contrib/controller.tsx b/apps/desktop/src/app/contrib/controller.tsx
+index 5edd193..04d6a69 100644
+--- a/apps/desktop/src/app/contrib/controller.tsx
++++ b/apps/desktop/src/app/contrib/controller.tsx
+@@ -523,11 +523,21 @@ bindTreeSideVisibility('right', $fileBrowserOpen, setFileBrowserOpen)
+ // Workspace-scoped surfaces: the file tree and git diff only mean something
+ // inside a project. A detached chat (no cwd) hides them — their zones
+ // collapse and the chat absorbs the width; picking a project brings them
+-// back. The terminal is NOT workspace-gated: unlike the old shell (where it
+-// rode the rail's row and vanished with it), its zone stands on its own.
++// back. While a single-file preview is open, it replaces the file tree rather
++// than sitting beside it. This keeps the reading surface focused and prevents
++// the user's entire home/workspace tree from appearing next to an artifact.
++// Closing the final preview tab restores the file tree automatically. The
++// terminal is NOT workspace-gated: unlike the old shell (where it rode the
++// rail's row and vanished with it), its zone stands on its own.
+ const $hasWorkspace = computed($currentCwd, cwd => Boolean(cwd.trim()))
+ 
+-bindPaneVisibility('files', $hasWorkspace)
++const $previewVisible = computed([$previewTarget, $filePreviewTarget], (target, fileTarget) =>
++  Boolean(target || fileTarget)
++)
++
++const $filesVisible = computed([$hasWorkspace, $previewVisible], (workspace, preview) => workspace && !preview)
++
++bindPaneVisibility('files', $filesVisible)
+ // ⌘G — the review sidebar appears/disappears (and comes to the front).
+ bindPaneVisibility(
+   'review',
+@@ -547,10 +557,6 @@ bindPaneCollapse(
+ // closing the last preview tab closes the pane; a new target opens + fronts
+ // it). Same visibility binding as every other self-managed surface, driven
+ // by the live targets instead of a toggle.
+-const $previewVisible = computed([$previewTarget, $filePreviewTarget], (target, fileTarget) =>
+-  Boolean(target || fileTarget)
+-)
+-
+ bindPaneVisibility('preview', $previewVisible, closeRightRail)
+ 
+ // Logs are optional chrome: off by default, toggled from ⌘K, persisted.
+@@ -591,7 +597,22 @@ registerPaneCloser('files', () =>
+ // somewhere pins it there instead (until a preset/reset). Then reveal: open
+ // the side, unhide, front — a NEW target while already visible still fronts.
+ const revealPreview = () => {
++  // Auto-docking needs a visible anchor. A preview may already be replacing
++  // the files pane (for example when switching from one file tab to another),
++  // so reveal the anchor just for this synchronous tree operation and hide it
++  // again before React paints the committed layout.
++  const restoreHiddenFiles = $hasWorkspace.get()
++
++  if (restoreHiddenFiles) {
++    setTreePaneHidden('files', false)
++  }
++
+   dockPaneBeside('preview', 'files')
++
++  if (restoreHiddenFiles) {
++    setTreePaneHidden('files', true)
++  }
++
+   revealTreePane('preview')
+ }
+ 
+diff --git a/apps/desktop/src/app/contrib/wiring.tsx b/apps/desktop/src/app/contrib/wiring.tsx
+index 40e65ad..9d05db1 100644
+--- a/apps/desktop/src/app/contrib/wiring.tsx
++++ b/apps/desktop/src/app/contrib/wiring.tsx
+@@ -746,7 +746,12 @@ export function ContribWiring({ children }: { children: ReactNode }) {
+     onNewSessionInWorkspace: startSessionInWorkspace,
+     onNewSessionSplit: dir => void openNewSessionTile(dir),
+     onPasteClipboardImage: opts => composer.pasteClipboardImage(opts),
+-    onPickFiles: () => void composer.pickContextPaths('file'),
++    onPickFiles: gntRole =>
++      void composer.pickContextPaths('file', {
++        gntRole,
++        multiple: gntRole ? false : undefined,
++        title: gntRole ? '为家庭成员选择 VCF 文件' : undefined
++      }),
+     onPickFolders: () => void composer.pickContextPaths('folder'),
+     onPickImages: () => void composer.pickImages(),
+     onReload: reloadFromMessage,
+diff --git a/apps/desktop/src/app/overlays/overlay-split-layout.tsx b/apps/desktop/src/app/overlays/overlay-split-layout.tsx
+index cf02002..133540f 100644
+--- a/apps/desktop/src/app/overlays/overlay-split-layout.tsx
++++ b/apps/desktop/src/app/overlays/overlay-split-layout.tsx
+@@ -99,6 +99,9 @@ export function OverlayNavItem({ active, icon: Icon, label, nested, onClick, tra
+             ? 'border-(--ui-stroke-tertiary) bg-(--ui-bg-tertiary) text-foreground'
+             : 'border-transparent bg-transparent text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+       )}
++      data-active={active ? 'true' : 'false'}
++      data-nested={nested ? 'true' : 'false'}
++      data-slot="overlay-nav-item"
+       onClick={onClick}
+       type="button"
+     >
+diff --git a/apps/desktop/src/app/session/hooks/use-background-queue-drain.ts b/apps/desktop/src/app/session/hooks/use-background-queue-drain.ts
+index 8d98df1..014bee7 100644
+--- a/apps/desktop/src/app/session/hooks/use-background-queue-drain.ts
++++ b/apps/desktop/src/app/session/hooks/use-background-queue-drain.ts
+@@ -118,6 +118,7 @@ export function useBackgroundQueueDrain({
+             submitTextRef.current(liveEntry.text, {
+               attachments: liveEntry.attachments,
+               fromQueue: true,
++              gntPipeline: liveEntry.gntPipeline,
+               sessionId: runtimeSessionId,
+               storedSessionId: sessionKey
+             })
+diff --git a/apps/desktop/src/app/session/hooks/use-prompt-actions/submit.ts b/apps/desktop/src/app/session/hooks/use-prompt-actions/submit.ts
+index 709652d..f69c6a8 100644
+--- a/apps/desktop/src/app/session/hooks/use-prompt-actions/submit.ts
++++ b/apps/desktop/src/app/session/hooks/use-prompt-actions/submit.ts
+@@ -5,6 +5,7 @@ import type { Translations } from '@/i18n'
+ import { type ChatMessage, textPart } from '@/lib/chat-messages'
+ import { optimisticAttachmentRef } from '@/lib/chat-runtime'
+ import { sanitizeComposerInput } from '@/lib/composer-input-sanitize'
++import { buildGntAgentPrompt } from '@/lib/gnt-pipeline'
+ import { setMutableRef } from '@/lib/mutable-ref'
+ import {
+   $composerAttachments,
+@@ -125,8 +126,12 @@ export function useSubmitPrompt(deps: SubmitPromptDeps) {
+           .filter(Boolean)
+           .join('\n')
+ 
++        const gntPipelineInstruction = options?.gntPipeline
++          ? buildGntAgentPrompt(visibleText, present, options.gntPipeline)
++          : ''
++
+         return (
+-          [contextRefs, terminalContextBlocks, visibleText].filter(Boolean).join('\n\n') ||
++          [contextRefs, terminalContextBlocks, visibleText, gntPipelineInstruction].filter(Boolean).join('\n\n') ||
+           (present.some(a => a.kind === 'image') ? 'What do you see in this image?' : '')
+         )
+       }
+diff --git a/apps/desktop/src/app/session/hooks/use-prompt-actions/utils.ts b/apps/desktop/src/app/session/hooks/use-prompt-actions/utils.ts
+index b1d4189..606b33a 100644
+--- a/apps/desktop/src/app/session/hooks/use-prompt-actions/utils.ts
++++ b/apps/desktop/src/app/session/hooks/use-prompt-actions/utils.ts
+@@ -3,6 +3,7 @@ import type { AppendMessage } from '@assistant-ui/react'
+ import { translateNow, type Translations } from '@/i18n'
+ import type { ChatMessage } from '@/lib/chat-messages'
+ import { type CommandsCatalogLike, filterDesktopCommandsCatalog } from '@/lib/desktop-slash-commands'
++import type { GntPipelineSubmitContext } from '@/lib/gnt-pipeline'
+ import { isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
+ import type { ComposerAttachment } from '@/store/composer'
+ 
+@@ -226,6 +227,10 @@ export function visibleUserIndexAtOrdinal(messages: readonly ChatMessage[], targ
+ export interface SubmitTextOptions {
+   attachments?: ComposerAttachment[]
+   fromQueue?: boolean
++  /** Hidden deterministic business context. The visible user bubble remains
++   * `text`; submit.ts converts this context into an Agent-only tool request
++   * after attachment refs have been staged into the session workspace. */
++  gntPipeline?: GntPipelineSubmitContext
+   /** Runtime session id to submit into. Queue drains pass this so a
+    *  backgrounded/source session cannot be replaced by the current foreground
+    *  session between enqueue and drain. */
+diff --git a/apps/desktop/src/app/settings/index.tsx b/apps/desktop/src/app/settings/index.tsx
+index f51cca3..a6c154f 100644
+--- a/apps/desktop/src/app/settings/index.tsx
++++ b/apps/desktop/src/app/settings/index.tsx
+@@ -283,46 +283,56 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
+     </>
+   )
+ 
++  const activeNavGroup = navGroups.find(group => group.active)
++  const activeNavChild = activeNavGroup?.children?.find(child => child.active)
++  const activeViewLabel = activeNavChild?.label ?? activeNavGroup?.label ?? ''
++
+   return (
+-    <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose}>
+-      <OverlaySplitLayout>
++    <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose} rootClassName="settings-overlay">
++      <OverlaySplitLayout className="settings-split-layout">
+         <OverlayNav footer={navFooter} groups={navGroups} />
+ 
+-        <OverlayMain className="px-0 pb-0 pt-[calc(var(--titlebar-height)+1rem)]">
+-          {activeView === 'config:appearance' ? (
+-            <AppearanceSettings />
+-          ) : activeView === 'about' ? (
+-            <AboutSettings />
+-          ) : activeView === 'gateway' ? (
+-            <GatewaySettings />
+-          ) : activeView === 'keybinds' ? (
+-            <KeybindSettings />
+-          ) : activeView.startsWith('config:') ? (
+-            <ConfigSettings
+-              activeSectionId={activeView.slice('config:'.length)}
+-              importInputRef={importInputRef}
+-              onConfigSaved={onConfigSaved}
+-              onMainModelChanged={onMainModelChanged}
+-            />
+-          ) : activeView === 'providers' ? (
+-            <ProvidersSettings
+-              onClose={onClose}
+-              onConfigSaved={onConfigSaved}
+-              onMainModelChanged={onMainModelChanged}
+-              onViewChange={setProviderView}
+-              view={providerView}
+-            />
+-          ) : activeView === 'keys' ? (
+-            <KeysSettings view={keysView} />
+-          ) : activeView === 'notifications' ? (
+-            <NotificationsSettings />
+-          ) : activeView === 'billing' ? (
+-            <BillingSettings />
+-          ) : activeView === 'plugins' ? (
+-            <PluginsSettings />
+-          ) : (
+-            <SessionsSettings />
+-          )}
++        <OverlayMain className="settings-main px-0 pb-0 pt-[calc(var(--titlebar-height)+1rem)]">
++          <header className="settings-page-header" data-slot="settings-page-header">
++            <h1>{activeViewLabel}</h1>
++          </header>
++
++          <div className="settings-page-body" data-slot="settings-page-body">
++            {activeView === 'config:appearance' ? (
++              <AppearanceSettings />
++            ) : activeView === 'about' ? (
++              <AboutSettings />
++            ) : activeView === 'gateway' ? (
++              <GatewaySettings />
++            ) : activeView === 'keybinds' ? (
++              <KeybindSettings />
++            ) : activeView.startsWith('config:') ? (
++              <ConfigSettings
++                activeSectionId={activeView.slice('config:'.length)}
++                importInputRef={importInputRef}
++                onConfigSaved={onConfigSaved}
++                onMainModelChanged={onMainModelChanged}
++              />
++            ) : activeView === 'providers' ? (
++              <ProvidersSettings
++                onClose={onClose}
++                onConfigSaved={onConfigSaved}
++                onMainModelChanged={onMainModelChanged}
++                onViewChange={setProviderView}
++                view={providerView}
++              />
++            ) : activeView === 'keys' ? (
++              <KeysSettings view={keysView} />
++            ) : activeView === 'notifications' ? (
++              <NotificationsSettings />
++            ) : activeView === 'billing' ? (
++              <BillingSettings />
++            ) : activeView === 'plugins' ? (
++              <PluginsSettings />
++            ) : (
++              <SessionsSettings />
++            )}
++          </div>
+         </OverlayMain>
+       </OverlaySplitLayout>
+     </OverlayView>
+diff --git a/apps/desktop/src/app/settings/model-settings.tsx b/apps/desktop/src/app/settings/model-settings.tsx
+index c0f7617..06e490d 100644
+--- a/apps/desktop/src/app/settings/model-settings.tsx
++++ b/apps/desktop/src/app/settings/model-settings.tsx
+@@ -43,7 +43,7 @@ import { useDeepLinkHighlight } from './use-deep-link-highlight'
+ export function ModelSettingsSkeleton() {
+   return (
+     <div className="grid gap-6" data-slot="model-settings-skeleton">
+-      <section>
++      <section data-slot="settings-module">
+         <Skeleton className="mb-3 h-3 w-72 max-w-full" />
+         <div className="flex flex-wrap items-center gap-2">
+           <Skeleton className="h-8 w-40" />
+@@ -57,7 +57,7 @@ export function ModelSettingsSkeleton() {
+         </div>
+       </section>
+ 
+-      <section>
++      <section data-slot="settings-module">
+         <div className="mb-2.5 flex items-center gap-2 pt-2">
+           <Skeleton className="size-4" />
+           <Skeleton className="h-4 w-36" />
+@@ -730,7 +730,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+ 
+   return (
+     <div className="grid gap-6">
+-      <section>
++      <section data-slot="settings-module">
+         <p className="mb-3 text-xs text-muted-foreground">{m.appliesDesc}</p>
+         <div className="flex flex-wrap items-center gap-2">
+           <Select onValueChange={setSelectedProvider} value={selectedProvider}>
+@@ -855,7 +855,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+         )}
+       </section>
+ 
+-      <section>
++      <section data-slot="settings-module">
+         <div className="mb-2.5 flex items-center justify-between">
+           <SectionHeading icon={Cpu} title={m.auxiliaryTitle} />
+           <Button
+@@ -974,7 +974,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+         </div>
+       </section>
+       {moa && currentMoaPreset && (
+-        <section>
++        <section data-slot="settings-module">
+           <SectionHeading icon={Cpu} title="Mixture of Agents" />
+           <p className="mb-2 text-xs text-muted-foreground">
+             Configure named presets that appear as models under the Mixture of Agents provider. The aggregator is the
+diff --git a/apps/desktop/src/app/settings/primitives.tsx b/apps/desktop/src/app/settings/primitives.tsx
+index 4e55a2f..6bf74bb 100644
+--- a/apps/desktop/src/app/settings/primitives.tsx
++++ b/apps/desktop/src/app/settings/primitives.tsx
+@@ -14,8 +14,11 @@ import { PAGE_INSET_X } from '../layout-constants'
+ // surface (e.g. the boot-failure recovery card owns its own padding).
+ export function SettingsContent({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
+   return (
+-    <section className="min-h-0 overflow-hidden">
+-      <div className={cn('h-full min-h-0 overflow-y-auto', bare ? 'px-5 pb-6' : cn('pb-20', PAGE_INSET_X))}>
++    <section className="min-h-0 overflow-hidden" data-slot="settings-content">
++      <div
++        className={cn('h-full min-h-0 overflow-y-auto', bare ? 'px-5 pb-6' : cn('pb-20', PAGE_INSET_X))}
++        data-slot="settings-content-scroll"
++      >
+         {children}
+       </div>
+     </section>
+@@ -30,7 +33,10 @@ export function Pill({ tone = 'muted', children }: { tone?: keyof typeof PILL_VA
+ 
+ export function SectionHeading({ icon: Icon, title, meta }: { icon: IconComponent; title: string; meta?: string }) {
+   return (
+-    <div className="mb-2.5 flex items-center gap-2 pt-2 text-[length:var(--conversation-text-font-size)] font-medium">
++    <div
++      className="mb-2.5 flex items-center gap-2 pt-2 text-[length:var(--conversation-text-font-size)] font-medium"
++      data-slot="settings-section-heading"
++    >
+       <Icon className="size-4 text-muted-foreground" />
+       <span>{title}</span>
+       {meta && <Pill>{meta}</Pill>}
+@@ -87,7 +93,7 @@ export function ListRow({
+     // Container-queried, not viewport-queried: the label/control split keys on
+     // the row's own pane width, so a narrow detail column (messaging, split
+     // views) stacks instead of squishing the label against minmax(15rem,…).
+-    <div className="@container">
++    <div className="@container" data-slot="settings-row">
+       <div
+         className={cn(
+           'grid gap-3 py-3',
+diff --git a/apps/desktop/src/components/Backdrop.tsx b/apps/desktop/src/components/Backdrop.tsx
+index 31525b3..04941ad 100644
+--- a/apps/desktop/src/components/Backdrop.tsx
++++ b/apps/desktop/src/components/Backdrop.tsx
+@@ -95,6 +95,7 @@ export function Backdrop() {
+         <div
+           aria-hidden
+           className="pointer-events-none absolute inset-0 z-2"
++          data-slot="app-backdrop"
+           style={{
+             mixBlendMode: statue.blendMode as CSSProperties['mixBlendMode'],
+             opacity: statue.opacity
+diff --git a/apps/desktop/src/components/assistant-ui/markdown-text.tsx b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+index a199b5a..1709295 100644
+--- a/apps/desktop/src/components/assistant-ui/markdown-text.tsx
++++ b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+@@ -29,7 +29,11 @@ import {
+   mediaPathFromMarkdownHref,
+   mediaStreamUrl
+ } from '@/lib/media'
+-import { previewTargetFromMarkdownHref } from '@/lib/preview-targets'
++import {
++  localFileTargetFromMarkdownHref,
++  localFileTargetFromText,
++  previewTargetFromMarkdownHref
++} from '@/lib/preview-targets'
+ import { cn } from '@/lib/utils'
+ 
+ import { detectEmbed, extractAlert, MarkdownAlert, RichCodeBlock, UrlEmbed } from './embeds'
+@@ -247,6 +251,19 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
+     return <PreviewAttachment source="explicit-link" target={previewTarget} />
+   }
+ 
++  const localFileTarget = localFileTargetFromMarkdownHref(href)
++
++  if (localFileTarget) {
++    return (
++      <PreviewAttachment
++        label={childrenToText(children) || undefined}
++        source="manual"
++        target={localFileTarget}
++        variant="chip"
++      />
++    )
++  }
++
+   const target = href ? normalizeExternalUrl(href) : href
+ 
+   if (!target || !/^https?:\/\//i.test(target)) {
+@@ -389,9 +406,20 @@ function MarkdownTextSurface({ containerClassName, containerProps, defer }: Mark
+         // mirroring the CSS isolate that already keeps it out of the
+         // plaintext scan. Fenced code never reaches this override; it goes
+         // through the code plugin's CodeCard path.
+-        inlineCode: ({ className, ...props }: ComponentProps<'code'>) => (
+-          <code className={className} dir="ltr" {...props} />
+-        ),
++        inlineCode: ({ children, className, ...props }: ComponentProps<'code'>) => {
++          const text = childrenToText(children)
++          const localFileTarget = localFileTargetFromText(text)
++
++          if (localFileTarget) {
++            return <PreviewAttachment label={text} source="manual" target={localFileTarget} variant="chip" />
++          }
++
++          return (
++            <code className={className} dir="ltr" {...props}>
++              {children}
++            </code>
++          )
++        },
+         // `---` as quiet spacing, not a heavy full-width rule.
+         hr: (_props: ComponentProps<'hr'>) => <div aria-hidden className="my-3" />,
+         // Lists and blockquotes have chrome that sits *beside* the text
+diff --git a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
+index 5c73a80..e541602 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/assistant-message.tsx
+@@ -14,6 +14,7 @@ import {
+   messageContentText,
+   pickPrimaryPreviewTarget
+ } from '@/components/assistant-ui/thread/content'
++import { MessageFileArtifacts } from '@/components/assistant-ui/thread/file-artifacts'
+ import { MESSAGE_PARTS_COMPONENTS } from '@/components/assistant-ui/thread/message-parts'
+ import { StreamStallIndicator } from '@/components/assistant-ui/thread/status'
+ import { formatMessageTimestamp } from '@/components/assistant-ui/thread/timestamp'
+@@ -104,6 +105,7 @@ export const AssistantMessage: FC<{
+         {/* Todos render in the composer status stack now, not inline. */}
+         <MessagePrimitive.Parts components={MESSAGE_PARTS_COMPONENTS} />
+         {isRunning && <StreamStallIndicator />}
++        <MessageFileArtifacts />
+         {previewTargets.length > 0 && (
+           <div className="mt-3 flex flex-wrap gap-2">
+             {previewTargets.map(target => (
+diff --git a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
+index d1f0848..96470a9 100644
+--- a/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
++++ b/apps/desktop/src/components/assistant-ui/thread/message-parts.tsx
+@@ -9,6 +9,7 @@ import { type ComponentProps, type FC, type ReactNode, useEffect, useRef, useSta
+ import { ClarifyTool } from '@/components/assistant-ui/clarify-tool'
+ import { MarkdownText, MarkdownTextContent } from '@/components/assistant-ui/markdown-text'
+ import { ToolFallback, ToolGroupSlot } from '@/components/assistant-ui/tool/fallback'
++import { GntPipelineTool } from '@/components/assistant-ui/tool/gnt-pipeline'
+ import { useElapsedSeconds } from '@/components/chat/activity-timer'
+ import { ActivityTimerText } from '@/components/chat/activity-timer-text'
+ import { DisclosureRow } from '@/components/chat/disclosure-row'
+@@ -41,6 +42,10 @@ const ChainToolFallback: FC<ToolCallMessagePartProps> = props => {
+     return <ClarifyTool {...props} />
+   }
+ 
++  if (props.toolName === 'gnt_pipeline_diagnose') {
++    return <GntPipelineTool {...props} />
++  }
++
+   return <ToolFallback {...props} />
+ }
+ 
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts b/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
+index a1e8720..6bd3e53 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
+@@ -696,6 +696,19 @@ function durationLabel(resultRecord: Record<string, unknown>): string | undefine
+ }
+ 
+ function toolPreviewTarget(toolName: string, args: Record<string, unknown>, result: Record<string, unknown>): string {
++  if (isFileEditTool(toolName)) {
++    // File tools often return workspace-relative paths such as
++    // `scripts/report.md`. The generic looksLikePath helper intentionally
++    // requires ./, ../, ~/ or /, so handle this trusted, file-specific field
++    // before the generic artifact detection.
++    const editedFile =
++      firstStringField(args, ['path', 'file', 'filepath']) || firstStringField(result, ['path', 'file', 'filepath'])
++
++    if (editedFile) {
++      return editedFile
++    }
++  }
++
+   const direct =
+     firstStringField(result, ['preview', 'url', 'target']) ||
+     firstStringField(args, ['preview', 'url', 'target', 'path', 'file', 'filepath']) ||
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+index bf4cfae..961256f 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+@@ -22,6 +22,7 @@ import { ActivityTimerText } from '@/components/chat/activity-timer-text'
+ import { CompactMarkdown } from '@/components/chat/compact-markdown'
+ import { FileDiffPanel } from '@/components/chat/diff-lines'
+ import { DisclosureRow } from '@/components/chat/disclosure-row'
++import { PreviewAttachment } from '@/components/chat/preview-attachment'
+ import { ZoomableImage } from '@/components/chat/zoomable-image'
+ import { Button } from '@/components/ui/button'
+ import { Codicon } from '@/components/ui/codicon'
+@@ -34,6 +35,7 @@ import { Tip } from '@/components/ui/tooltip'
+ import { useI18n } from '@/i18n'
+ import { PrettyLink, LinkifiedText as SharedLinkifiedText, urlSlugTitleLabel } from '@/lib/external-link'
+ import { AlertCircle, CheckCircle2 } from '@/lib/icons'
++import { localFileTargetFromText } from '@/lib/preview-targets'
+ import { normalize } from '@/lib/text'
+ import { useEnterAnimation } from '@/lib/use-enter-animation'
+ import { cn } from '@/lib/utils'
+@@ -314,6 +316,9 @@ function ToolEntry({ part }: ToolEntryProps) {
+   // stack reads from. Idempotent + dedup'd, so re-renders don't churn.
+   const previewTarget = view.previewTarget
+ 
++  const editedFilePreviewTarget =
++    isFileEdit && !isPending ? localFileTargetFromText(previewTarget || view.subtitle) : null
++
+   useEffect(() => {
+     if (isPending || !previewTarget || !isPreviewableTarget(previewTarget)) {
+       return
+@@ -436,16 +441,25 @@ function ToolEntry({ part }: ToolEntryProps) {
+     </Tip>
+   ) : undefined
+ 
++  const headerAction =
++    editedFilePreviewTarget || dismissAction ? (
++      <span className="flex items-center gap-0.5">
++        {editedFilePreviewTarget && (
++          <PreviewAttachment label={t.preview.tab} source="manual" target={editedFilePreviewTarget} variant="chip" />
++        )}
++        {dismissAction}
++      </span>
++    ) : undefined
++
+   if (dismissed) {
+     return null
+   }
+ 
+-  // A completed file edit with no diff to review is a bare, unexpandable row.
+-  // This is almost always a `write_file` create after a reload: only `patch`
+-  // persists its diff in the tool result, so creates rehydrate diff-less and
+-  // read like dead duplicates of the real diff row. Hide them — but keep
+-  // in-flight writes (activity) and failures (errors) visible.
+-  if (isFileEdit && !isPending && view.status !== 'error' && !view.inlineDiff) {
++  // A settled file edit with no diff is represented by the durable "turn
++  // artifacts" footer. Keep the row while the overall message is still
++  // running, even after this individual tool completed, so the live preview
++  // entry never disappears between tool completion and final narration.
++  if (isFileEdit && !messageRunning && !isPending && view.status !== 'error' && !view.inlineDiff) {
+     return null
+   }
+ 
+@@ -463,7 +477,7 @@ function ToolEntry({ part }: ToolEntryProps) {
+     >
+       <div className={cn(open && 'border-b border-(--ui-stroke-tertiary) px-2 py-1.5')}>
+         <DisclosureRow
+-          action={dismissAction}
++          action={headerAction}
+           onToggle={hasExpandableContent ? () => setToolDisclosureOpen(disclosureId, !open) : undefined}
+           open={open}
+           trailing={trailing}
+diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
+index 6dc365e..e158d21 100644
+--- a/apps/desktop/src/components/chat/intro.tsx
++++ b/apps/desktop/src/components/chat/intro.tsx
+@@ -1,6 +1,9 @@
++import { IconDna2 } from '@tabler/icons-react'
+ import { type CSSProperties, useState } from 'react'
+ 
++import { Codicon } from '@/components/ui/codicon'
+ import { capitalize, normalize } from '@/lib/text'
++import { useTheme } from '@/themes'
+ 
+ import introCopyJsonl from './intro-copy.jsonl?raw'
+ 
+@@ -43,6 +46,25 @@ const FALLBACK_COPY: IntroCopy[] = [
+   }
+ ]
+ 
++const BIOMEDICAL_COPY: IntroCopy[] = [
++  {
++    headline: 'What would you like to investigate?',
++    body: "Describe a research question, dataset, protocol, or paper. I'll plan the analysis, use the right tools, and keep the evidence traceable."
++  },
++  {
++    headline: 'What should we explore?',
++    body: "Bring a hypothesis, sequence, assay, or dataset. I'll connect the literature, databases, and analysis tools into a concrete workflow."
++  },
++  {
++    headline: 'Where should the evidence lead?',
++    body: "Share the biological question and the context you have. I'll inspect the evidence, make the plan explicit, and turn it into testable next steps."
++  },
++  {
++    headline: 'What research question are we working on?',
++    body: "Start with a rough idea or a precise task. I'll help move from evidence retrieval to analysis and a reproducible result."
++  }
++]
++
+ function normalizeKey(value?: string): string {
+   return normalize(value)
+ }
+@@ -158,17 +180,23 @@ function resolveCopy(personality?: string, seed?: number): IntroCopy {
+ 
+ export function Intro({ personality, seed }: IntroProps) {
+   const [mountSeed] = useState(() => Math.floor(Math.random() * 100000))
+-  const copy = resolveCopy(personality, mountSeed + (seed ?? 0))
++  const { themeName } = useTheme()
++
++  const copy =
++    themeName === 'biomedical'
++      ? pickCopy(BIOMEDICAL_COPY, mountSeed + (seed ?? 0))
++      : resolveCopy(personality, mountSeed + (seed ?? 0))
+ 
+   return (
+     <div
+-      className="pointer-events-none flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8"
++      className={`${themeName === 'biomedical' ? 'pointer-events-auto' : 'pointer-events-none'} flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8`}
+       data-slot="aui_intro"
+     >
+       <div className="w-full min-w-0">
+         <p
+           aria-label={WORDMARK}
+           className="fit-text mx-auto mb-1 w-[calc(100%-1rem)] font-['Collapse'] font-bold uppercase leading-[0.9] tracking-[0.08em] text-midground mix-blend-plus-lighter dark:text-foreground/90"
++          data-slot="aui_intro-wordmark"
+           style={{ '--fit-min': '2.75rem' } as CSSProperties}
+         >
+           <span>
+@@ -177,7 +205,44 @@ export function Intro({ personality, seed }: IntroProps) {
+           <span aria-hidden="true">{WORDMARK}</span>
+         </p>
+ 
+-        <p className="m-0 text-center leading-normal tracking-tight">{copy.body}</p>
++        {themeName === 'biomedical' && (
++          <div data-slot="biomedical-intro-lockup">
++            <span data-slot="biomedical-intro-mark">
++              <IconDna2 aria-hidden stroke={1.8} />
++            </span>
++            <span>Hermes Research</span>
++            <span data-slot="biomedical-intro-edition">Biomedical AI Agent</span>
++          </div>
++        )}
++
++        <p className="m-0 hidden" data-slot="aui_intro-headline">
++          {copy.headline}
++        </p>
++        <p className="m-0 text-center leading-normal tracking-tight" data-slot="aui_intro-body">
++          {copy.body}
++        </p>
++
++        {themeName === 'biomedical' && (
++          <div data-slot="biomedical-research-launcher">
++            <div aria-label="Research workflow" data-slot="biomedical-workflow">
++              <span data-slot="biomedical-workflow-step">
++                <Codicon name="search" /> <b>Retrieve</b>
++              </span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step">
++                <Codicon name="references" /> <b>Connect</b>
++              </span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step">
++                <Codicon name="graph" /> <b>Analyze</b>
++              </span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step">
++                <Codicon name="notebook" /> <b>Reproduce</b>
++              </span>
++            </div>
++          </div>
++        )}
+       </div>
+     </div>
+   )
+diff --git a/apps/desktop/src/components/chat/preview-attachment.tsx b/apps/desktop/src/components/chat/preview-attachment.tsx
+index 9cc90df..6acc3d0 100644
+--- a/apps/desktop/src/components/chat/preview-attachment.tsx
++++ b/apps/desktop/src/components/chat/preview-attachment.tsx
+@@ -2,11 +2,13 @@ import { useStore } from '@nanostores/react'
+ import { useEffect, useRef, useState } from 'react'
+ 
+ import { useI18n } from '@/i18n'
+-import { MonitorPlay } from '@/lib/icons'
++import { FileText, Loader2, MonitorPlay } from '@/lib/icons'
+ import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
+ import { previewName } from '@/lib/preview-targets'
++import { cn } from '@/lib/utils'
+ import { notifyError } from '@/store/notifications'
+ import {
++  $filePreviewTarget,
+   $previewTarget,
+   dismissPreviewTarget,
+   type PreviewRecordSource,
+@@ -14,10 +16,23 @@ import {
+ } from '@/store/preview'
+ import { $currentCwd } from '@/store/session'
+ 
+-export function PreviewAttachment({ source = 'manual', target }: { source?: PreviewRecordSource; target: string }) {
++interface PreviewAttachmentProps {
++  label?: string
++  source?: PreviewRecordSource
++  target: string
++  variant?: 'card' | 'chip'
++}
++
++export function PreviewAttachment({
++  label,
++  source = 'manual',
++  target,
++  variant = 'card'
++}: PreviewAttachmentProps) {
+   const { t } = useI18n()
+   const cwd = useStore($currentCwd)
+   const activePreview = useStore($previewTarget)
++  const activeFilePreview = useStore($filePreviewTarget)
+   const [opening, setOpening] = useState(false)
+   const activePreviewRef = useRef(activePreview)
+   const cwdRef = useRef(cwd)
+@@ -25,7 +40,7 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+   const requestTokenRef = useRef(0)
+   const targetRef = useRef(target)
+   const name = previewName(target)
+-  const isActive = activePreview?.source === target
++  const isActive = activePreview?.source === target || activeFilePreview?.source === target
+ 
+   activePreviewRef.current = activePreview
+   cwdRef.current = cwd
+@@ -50,7 +65,9 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+       return
+     }
+ 
+-    if (isActive) {
++    // Artifact cards represent a toggleable live preview. File chips behave
++    // like editor tabs: clicking the active file simply reveals it again.
++    if (variant === 'card' && isActive) {
+       dismissPreviewTarget()
+ 
+       return
+@@ -103,6 +120,29 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+     }
+   }
+ 
++  if (variant === 'chip') {
++    return (
++      <button
++        aria-label={`Open ${label || name} in file preview`}
++        className={cn(
++          'not-prose mx-0.5 inline-flex max-w-full translate-y-px items-center gap-1.5 rounded-md border px-1.5 py-0.5 align-baseline font-mono text-[0.82em] leading-[1.35] transition-colors',
++          isActive
++            ? 'border-primary/30 bg-primary/10 text-foreground'
++            : 'border-border/65 bg-muted/55 text-foreground/90 hover:border-border hover:bg-accent/70',
++          opening && 'cursor-wait opacity-70'
++        )}
++        data-file-preview-target={target}
++        disabled={opening}
++        onClick={() => void togglePreview()}
++        title={target}
++        type="button"
++      >
++        {opening ? <Loader2 className="size-3 shrink-0 animate-spin" /> : <FileText className="size-3 shrink-0" />}
++        <span className="truncate">{label || name}</span>
++      </button>
++    )
++  }
++
+   return (
+     <div className="flex w-full max-w-160 items-center gap-2 rounded-lg border border-border/55 bg-card/55 px-2.5 py-1.5 text-sm">
+       <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted/55 text-muted-foreground/85">
+diff --git a/apps/desktop/src/i18n/en.ts b/apps/desktop/src/i18n/en.ts
+index 049d5da..fbd175a 100644
+--- a/apps/desktop/src/i18n/en.ts
++++ b/apps/desktop/src/i18n/en.ts
+@@ -2416,6 +2416,7 @@ export const en: Translations = {
+           ? 'Will resume when the background task finishes'
+           : `Will resume when ${count} background tasks finish`,
+       thinking: 'Thinking',
++      turnArtifacts: count => `Turn artifacts · ${count}`,
+       today: time => `Today, ${time}`,
+       yesterday: time => `Yesterday, ${time}`,
+       copy: 'Copy',
+diff --git a/apps/desktop/src/i18n/ja.ts b/apps/desktop/src/i18n/ja.ts
+index 3ade882..0972d0d 100644
+--- a/apps/desktop/src/i18n/ja.ts
++++ b/apps/desktop/src/i18n/ja.ts
+@@ -2339,6 +2339,7 @@ export const ja = defineLocale({
+           ? 'バックグラウンドタスクの完了後に再開します'
+           : `${count} 件のバックグラウンドタスクの完了後に再開します`,
+       thinking: '考え中',
++      turnArtifacts: count => `このターンの成果物 · ${count}`,
+       today: time => `今日 ${time}`,
+       yesterday: time => `昨日 ${time}`,
+       copy: 'コピー',
+diff --git a/apps/desktop/src/i18n/types.ts b/apps/desktop/src/i18n/types.ts
+index 25a9f67..89ea4a9 100644
+--- a/apps/desktop/src/i18n/types.ts
++++ b/apps/desktop/src/i18n/types.ts
+@@ -2037,6 +2037,7 @@ export interface Translations {
+       loadingResponse: string
+       resumeWhenBackgroundDone: (count: number) => string
+       thinking: string
++      turnArtifacts: (count: number) => string
+       today: (time: string) => string
+       yesterday: (time: string) => string
+       copy: string
+diff --git a/apps/desktop/src/i18n/zh.ts b/apps/desktop/src/i18n/zh.ts
+index 5e165f6..fc8f97d 100644
+--- a/apps/desktop/src/i18n/zh.ts
++++ b/apps/desktop/src/i18n/zh.ts
+@@ -2581,6 +2581,7 @@ export const zh: Translations = {
+       resumeWhenBackgroundDone: count =>
+         count === 1 ? '后台任务完成后将自动继续' : `${count} 个后台任务完成后将自动继续`,
+       thinking: '思考中',
++      turnArtifacts: count => `本轮产物 · ${count}`,
+       today: time => `今天，${time}`,
+       yesterday: time => `昨天，${time}`,
+       copy: '复制',
+diff --git a/apps/desktop/src/lib/chat-messages.ts b/apps/desktop/src/lib/chat-messages.ts
+index 4bc50d3..0b05d46 100644
+--- a/apps/desktop/src/lib/chat-messages.ts
++++ b/apps/desktop/src/lib/chat-messages.ts
+@@ -183,6 +183,9 @@ const ATTACHED_CONTEXT_MARKER_RE = /(?:^|\n)--- Attached Context ---\s*\n/
+ const CONTEXT_WARNINGS_MARKER_RE = /(?:^|\n)--- Context Warnings ---[\s\S]*$/
+ const CONTEXT_REF_RE = /@(file|folder|url|image|tool|terminal):(?:"[^"\n]+"|'[^'\n]+'|`[^`\n]+`|\S+)/g
+ 
++const GNT_INTERNAL_REQUEST_RE =
++  /(?:^|\n)<HERMES_GNT_PIPELINE_REQUEST\b[^>]*>[\s\S]*?<\/HERMES_GNT_PIPELINE_REQUEST>\s*/g
++
+ function textFromUnknown(value: unknown, depth = 0): string {
+   if (typeof value === 'string') {
+     return value
+@@ -226,14 +229,19 @@ function displayContentForMessage(role: SessionMessage['role'], content: unknown
+     return textContent
+   }
+ 
+-  const marker = textContent.match(ATTACHED_CONTEXT_MARKER_RE)
++  // The deterministic business instruction is persisted in the backend user
++  // payload so the Agent can reproduce the tool call after reconnect. It is
++  // internal context, not user-authored prose, and must stay out of hydrated
++  // chat bubbles just like expanded attachment context.
++  const visibleUserContent = textContent.replace(GNT_INTERNAL_REQUEST_RE, '\n').trim()
++  const marker = visibleUserContent.match(ATTACHED_CONTEXT_MARKER_RE)
+ 
+   if (!marker || marker.index === undefined) {
+-    return textContent.replace(CONTEXT_WARNINGS_MARKER_RE, '').trim()
++    return visibleUserContent.replace(CONTEXT_WARNINGS_MARKER_RE, '').trim()
+   }
+ 
+-  const visibleText = textContent.slice(0, marker.index).replace(CONTEXT_WARNINGS_MARKER_RE, '').trim()
+-  const attachedContext = textContent.slice(marker.index + marker[0].length)
++  const visibleText = visibleUserContent.slice(0, marker.index).replace(CONTEXT_WARNINGS_MARKER_RE, '').trim()
++  const attachedContext = visibleUserContent.slice(marker.index + marker[0].length)
+   const refs = [...new Set(Array.from(attachedContext.matchAll(CONTEXT_REF_RE)).map(match => match[0]))]
+ 
+   return [refs.join('\n'), visibleText].filter(Boolean).join('\n\n') || visibleText
+@@ -392,6 +400,25 @@ function findToolPartIndex(
+       return stableIndex
+     }
+ 
++    // GNT is contractually a singleton call for one business-mode submit. Its
++    // first gateway progress event can arrive before both the stable id and
++    // structured arguments; when the identified start follows, fold it into
++    // that provisional row. Otherwise the empty live row survives beside the
++    // real completed call and misleadingly falls back to the single-VCF label.
++    if (name === 'gnt_pipeline_diagnose') {
++      const provisionalIndex = parts.findIndex(
++        part =>
++          part.type === 'tool-call' &&
++          part.toolName === name &&
++          part.result === undefined &&
++          part.toolCallId?.startsWith('live-tool:')
++      )
++
++      if (provisionalIndex >= 0) {
++        return provisionalIndex
++      }
++    }
++
+     // Some live streams start without an id, then complete with one. Fall
+     // through to pending same-name/context matching so the completion updates
+     // the synthetic live row instead of appending a duplicate completed row.
+diff --git a/apps/desktop/src/lib/local-preview.ts b/apps/desktop/src/lib/local-preview.ts
+index 58fd20e..94bec96 100644
+--- a/apps/desktop/src/lib/local-preview.ts
++++ b/apps/desktop/src/lib/local-preview.ts
+@@ -133,12 +133,25 @@ export async function normalizeOrLocalPreviewTarget(
+   rawTarget: string,
+   cwd?: string | null
+ ): Promise<PreviewTarget | null> {
++  const normalizePreviewTarget = window.hermesDesktop?.normalizePreviewTarget
++
++  if (!normalizePreviewTarget) {
++    return enrichPreviewTarget(localPreviewTarget(rawTarget, cwd))
++  }
++
+   try {
+-    const normalized = await window.hermesDesktop?.normalizePreviewTarget?.(rawTarget, cwd || undefined)
++    const normalized = await normalizePreviewTarget(rawTarget, cwd || undefined)
+ 
+     if (normalized) {
+       return enrichPreviewTarget(normalized)
+     }
++
++    // In local mode, null means Electron checked the target and it either does
++    // not exist, is not a regular readable file, or failed a hardening rule.
++    // Do not manufacture a renderer-only target that bypasses that decision.
++    if (!isDesktopFsRemoteMode()) {
++      return null
++    }
+   } catch {
+     // Running Electron may still have the old HTML-only preview IPC. Fall
+     // through to renderer-side local classification so text/images still open.
+diff --git a/apps/desktop/src/lib/markdown-preprocess.ts b/apps/desktop/src/lib/markdown-preprocess.ts
+index 25213e7..52fd5da 100644
+--- a/apps/desktop/src/lib/markdown-preprocess.ts
++++ b/apps/desktop/src/lib/markdown-preprocess.ts
+@@ -1,7 +1,7 @@
+ import { normalizeMathDelimiters } from '@assistant-ui/react-streamdown'
+ 
+ import { isLikelyProseFence, sanitizeLanguageTag } from '@/lib/markdown-code'
+-import { stripPreviewTargets } from '@/lib/preview-targets'
++import { localFileMarkdownHref, localFileTargetFromText, stripPreviewTargets } from '@/lib/preview-targets'
+ 
+ const REASONING_BLOCK_RE = /<(think|thinking|reasoning|scratchpad|analysis)>[\s\S]*?<\/\1>\s*/gi
+ const PREVIEW_MARKER_RE = /\[Preview:[^\]]+\]\(#preview[:/][^)]+\)/gi
+@@ -26,6 +26,43 @@ const LOCAL_PREVIEW_ONLY_RE = /^https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|
+ const URL_ONLY_LINE_RE = /^\s*https?:\/\/\S+\s*$/i
+ const CITATION_MARKER_RE = /(?<=[\p{L}\p{N})\].,!?:;"'”’])\[(?:\d+(?:\s*,\s*\d+)*)\](?!\()/gu
+ 
++const DECLARED_DIRECTORY_RE = /^(?:file:\/\/|\/|~\/|\.{1,2}\/|[a-z]:[\\/]).*[\\/]$/i
++
++function joinDeclaredDirectory(directory: string, filename: string): string {
++  return `${directory.replace(/[\\/]+$/, '')}/${filename}`
++}
++
++/**
++ * Agents frequently announce an output directory once and then use bare file
++ * names in a table, for example `~/results/` followed by `report.md`. Preserve
++ * the compact prose while turning those later names into real local links so
++ * their preview target includes the directory the agent already declared.
++ */
++function linkBareFilesToDeclaredDirectory(text: string): string {
++  let directory = ''
++
++  return text.replace(INLINE_CODE_SPLIT_RE, token => {
++    const value = token.slice(1, -1).trim()
++
++    if (DECLARED_DIRECTORY_RE.test(value)) {
++      directory = value
++
++      return token
++    }
++
++    const file = localFileTargetFromText(value)
++
++    if (!directory || !file || /[\\/]/.test(file)) {
++      return token
++    }
++
++    const escapedLabel = value.replace(/[[\]\\]/g, '\\$&')
++    const destination = localFileMarkdownHref(joinDeclaredDirectory(directory, file))
++
++    return `[${escapedLabel}](${destination})`
++  })
++}
++
+ /**
+  * Returns true when `body` contains a line that's exactly `marker` (modulo
+  * leading/trailing horizontal whitespace) — i.e. an unambiguous close fence
+@@ -508,7 +545,9 @@ export function preprocessMarkdown(text: string): string {
+ 
+       // Run only on prose segments so `$5` literals and `\(` inside code
+       // blocks stay intact.
+-      const transformed = normalizeVisibleProse(stripPreviewTargets(normalizeProseMath(part)))
++      const transformed = linkBareFilesToDeclaredDirectory(
++        normalizeVisibleProse(stripPreviewTargets(normalizeProseMath(part)))
++      )
+ 
+       return leading + transformed + trailing
+     })
+diff --git a/apps/desktop/src/lib/preview-targets.ts b/apps/desktop/src/lib/preview-targets.ts
+index bc7108a..45cb94b 100644
+--- a/apps/desktop/src/lib/preview-targets.ts
++++ b/apps/desktop/src/lib/preview-targets.ts
+@@ -1,5 +1,198 @@
+ const PREVIEW_MARKDOWN_RE = /\[Preview:[^\]]+\]\((?<href>#preview[:/][^)]+)\)/gi
+ 
++// Keep this deliberately file-oriented. Inline code is also used for commands,
++// package names, model IDs, and scientific notation, so treating every dotted
++// token as a file creates a noisy chat surface. Explicit paths (./, /, ~/,
++// drive letters, or a directory segment) may use any extension; bare names are
++// limited to formats Hermes can reasonably preview or hand off to a future
++// domain renderer.
++const BARE_FILE_EXTENSIONS = new Set([
++  'avi',
++  'bam',
++  'bed',
++  'bmp',
++  'c',
++  'cif',
++  'conf',
++  'cpp',
++  'css',
++  'csv',
++  'dicom',
++  'dcm',
++  'doc',
++  'docx',
++  'fasta',
++  'fastq',
++  'fa',
++  'fq',
++  'gif',
++  'go',
++  'graphql',
++  'h',
++  'h5',
++  'h5ad',
++  'hpp',
++  'htm',
++  'html',
++  'ipynb',
++  'java',
++  'jpeg',
++  'jpg',
++  'js',
++  'json',
++  'jsx',
++  'kotlin',
++  'log',
++  'lua',
++  'm4a',
++  'md',
++  'mdx',
++  'mjs',
++  'mkv',
++  'mmcif',
++  'mov',
++  'mp3',
++  'mp4',
++  'npy',
++  'npz',
++  'ogg',
++  'opus',
++  'parquet',
++  'pdb',
++  'pdf',
++  'png',
++  'py',
++  'r',
++  'rb',
++  'rs',
++  'sam',
++  'sdf',
++  'sh',
++  'sql',
++  'svg',
++  'tar',
++  'tif',
++  'tiff',
++  'toml',
++  'ts',
++  'tsv',
++  'tsx',
++  'txt',
++  'vcf',
++  'wav',
++  'webm',
++  'webp',
++  'xls',
++  'xlsx',
++  'xml',
++  'yaml',
++  'yml',
++  'zip',
++  'zsh'
++])
++
++const BARE_FILE_NAMES = new Set([
++  'dockerfile',
++  'license',
++  'makefile',
++  'procfile',
++  'readme'
++])
++
++function decodeLocalTarget(value: string): string {
++  try {
++    return decodeURIComponent(value)
++  } catch {
++    return value
++  }
++}
++
++function trimFileLocationSuffix(value: string): string {
++  // Markdown/code references commonly carry editor locations. The preview
++  // pane currently opens the file (not a particular line), so strip only
++  // unambiguous suffixes and leave legitimate colons/hash characters alone.
++  return value.replace(/#L\d+(?:C\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '')
++}
++
++function cleanLocalFileTarget(value: string): string {
++  const trimmed = value.trim().replace(/^<|>$/g, '')
++  const decoded = decodeLocalTarget(trimmed)
++
++  return trimFileLocationSuffix(decoded)
++}
++
++function hasUnsupportedScheme(value: string): boolean {
++  return /^[a-z][a-z\d+.-]*:/i.test(value) && !/^file:/i.test(value) && !/^[a-z]:[\\/]/i.test(value)
++}
++
++/**
++ * Returns a conservative local-file target for ordinary Markdown links and
++ * exact inline-code paths. Existence and sensitivity are intentionally not
++ * decided here: Electron's normalizePreviewTarget IPC remains the authority.
++ */
++export function localFileTargetFromText(value?: string | null): string | null {
++  if (!value) {
++    return null
++  }
++
++  const target = cleanLocalFileTarget(value)
++
++  if (
++    !target ||
++    target.includes('\n') ||
++    target.includes('\r') ||
++    target.endsWith('/') ||
++    target.endsWith('\\') ||
++    /^https?:\/\//i.test(target) ||
++    hasUnsupportedScheme(target)
++  ) {
++    return null
++  }
++
++  const explicitPath =
++    /^file:\/\//i.test(target) ||
++    /^(?:\/|~[\\/]|\.{1,2}[\\/]|[a-z]:[\\/]|\\\\)/i.test(target) ||
++    /[\\/]/.test(target)
++
++  if (explicitPath) {
++    return target
++  }
++
++  // A bare inline value with spaces is much more likely to be a command or a
++  // sentence fragment than a file. Markdown links with spaces normally arrive
++  // URL-encoded and are still handled when they include a directory segment.
++  if (/\s/.test(target)) {
++    return null
++  }
++
++  const lower = target.toLowerCase()
++  const basename = lower.split(/[\\/]/).pop() || lower
++  const extensionIndex = basename.lastIndexOf('.')
++  const extension = extensionIndex >= 0 ? basename.slice(extensionIndex + 1) : ''
++
++  return BARE_FILE_NAMES.has(basename) || BARE_FILE_EXTENSIONS.has(extension) ? target : null
++}
++
++export function localFileTargetFromMarkdownHref(href?: string): string | null {
++  if (!href || href.startsWith('#preview:') || href.startsWith('#preview/')) {
++    return null
++  }
++
++  if (href.startsWith('#file:') || href.startsWith('#file/')) {
++    try {
++      return decodeURIComponent(href.slice('#file'.length + 1))
++    } catch {
++      return null
++    }
++  }
++
++  return localFileTargetFromText(href)
++}
++
++export function localFileMarkdownHref(target: string): string {
++  return `#file/${encodeURIComponent(target)}`
++}
++
+ export function stripPreviewTargets(text: string): string {
+   return text
+     .replace(PREVIEW_MARKDOWN_RE, '')
+diff --git a/apps/desktop/src/store/composer-queue.ts b/apps/desktop/src/store/composer-queue.ts
+index 922e990..e1c23a6 100644
+--- a/apps/desktop/src/store/composer-queue.ts
++++ b/apps/desktop/src/store/composer-queue.ts
+@@ -1,5 +1,7 @@
+ import { atom } from 'nanostores'
+ 
++import type { GntPipelineSubmitContext } from '@/lib/gnt-pipeline'
++
+ import type { ComposerAttachment } from './composer'
+ 
+ export interface QueuedPromptEntry {
+@@ -7,6 +9,7 @@ export interface QueuedPromptEntry {
+   text: string
+   attachments: ComposerAttachment[]
+   queuedAt: number
++  gntPipeline?: GntPipelineSubmitContext
+ }
+ 
+ type QueueState = Record<string, QueuedPromptEntry[]>
+@@ -80,7 +83,7 @@ export const getQueuedPrompts = (key: string | null | undefined): QueuedPromptEn
+ 
+ export const enqueueQueuedPrompt = (
+   key: string | null | undefined,
+-  payload: { text: string; attachments: ComposerAttachment[] }
++  payload: { text: string; attachments: ComposerAttachment[]; gntPipeline?: GntPipelineSubmitContext }
+ ): null | QueuedPromptEntry => {
+   const sid = sidOf(key)
+ 
+@@ -92,6 +95,7 @@ export const enqueueQueuedPrompt = (
+     id: nextId(),
+     text: payload.text,
+     attachments: cloneAttachments(payload.attachments),
++    ...(payload.gntPipeline ? { gntPipeline: payload.gntPipeline } : {}),
+     queuedAt: Date.now()
+   }
+ 
+diff --git a/apps/desktop/src/store/composer.ts b/apps/desktop/src/store/composer.ts
+index b984fe8..8af9f90 100644
+--- a/apps/desktop/src/store/composer.ts
++++ b/apps/desktop/src/store/composer.ts
+@@ -1,5 +1,6 @@
+ import { atom } from 'nanostores'
+ 
++import type { GntFileRole } from '@/lib/gnt-pipeline'
+ import { triggerHaptic } from '@/lib/haptics'
+ 
+ export interface ComposerAttachment {
+@@ -15,6 +16,9 @@ export interface ComposerAttachment {
+    * workspace (remote upload or local stage), and 'error' if that failed.
+    * Drives the spinner / error state on the composer attachment card. */
+   uploadState?: 'uploading' | 'error'
++  /** Rare-disease workflow role. UI metadata only; the backend adapter still
++   * validates the final role set before constructing the multipart request. */
++  gntRole?: GntFileRole
+ }
+ 
+ export const $composerDraft = atom('')
+diff --git a/apps/desktop/src/styles.css b/apps/desktop/src/styles.css
+index 86a87db..0175f97 100644
+--- a/apps/desktop/src/styles.css
++++ b/apps/desktop/src/styles.css
+@@ -21,6 +21,756 @@
+   }
+ }
+ 
++/* File-preview rail: compact Codex-style document switcher. The generic
++ * PaneTab remains intentionally editor-like for workspace panes; previews get
++ * a softer, more discoverable treatment with explicit per-file close actions. */
++.file-preview-tab-strip {
++  height: 2.5rem;
++  gap: 0.25rem;
++  padding: 0 0.25rem 0 0.375rem;
++  background: color-mix(in srgb, var(--ui-sidebar-surface-background) 94%, var(--ui-accent) 6%);
++}
++
++.file-preview-tab-scroll {
++  align-items: center;
++  gap: 0.25rem;
++  padding-block: 0.25rem;
++}
++
++.file-preview-tab {
++  height: 2rem;
++  min-width: 5.5rem;
++  max-width: 14rem;
++  border: 1px solid transparent;
++  border-radius: 0.625rem;
++  background: transparent;
++  color: var(--ui-text-tertiary);
++  transition:
++    border-color 140ms ease,
++    background-color 140ms ease,
++    box-shadow 140ms ease,
++    color 140ms ease;
++}
++
++.file-preview-tab:not([data-active='true']):hover {
++  border-color: color-mix(in srgb, var(--ui-stroke-tertiary) 72%, transparent);
++  background: var(--ui-control-hover-background);
++  color: var(--ui-text-secondary);
++}
++
++.file-preview-tab[data-active='true'] {
++  border-color: color-mix(in srgb, var(--ui-accent) 18%, var(--ui-stroke-tertiary));
++  background: var(--ui-editor-surface-background);
++  color: var(--ui-text-primary);
++  box-shadow:
++    0 1px 2px color-mix(in srgb, var(--ui-base) 10%, transparent),
++    0 0 0 1px color-mix(in srgb, var(--ui-base) 2%, transparent);
++}
++
++.file-preview-tab > [role='tab'] {
++  flex: 1;
++  padding: 0 0.25rem 0 0.625rem;
++}
++
++.file-preview-tab-label {
++  display: flex;
++  min-width: 0;
++  align-items: center;
++  gap: 0.375rem;
++  color: inherit;
++  font-size: 0.6875rem;
++  font-weight: 500;
++  letter-spacing: 0;
++  line-height: 1;
++  text-transform: none;
++}
++
++.file-preview-tab-icon {
++  position: relative;
++  display: grid;
++  width: 0.875rem;
++  height: 0.875rem;
++  flex: none;
++  place-items: center;
++  color: color-mix(in srgb, var(--ui-text-tertiary) 82%, var(--ui-accent));
++  transition: color 140ms ease;
++}
++
++.file-preview-tab[data-active='true'] .file-preview-tab-icon {
++  color: var(--ui-accent);
++}
++
++.file-preview-tab[data-dirty='true'] .file-preview-tab-icon::after {
++  position: absolute;
++  top: -0.125rem;
++  right: -0.125rem;
++  width: 0.3125rem;
++  height: 0.3125rem;
++  border: 1px solid var(--ui-editor-surface-background);
++  border-radius: 999px;
++  background: #d99a2b;
++  content: '';
++}
++
++.file-preview-tab-close {
++  display: grid;
++  width: 1.375rem;
++  height: 1.375rem;
++  margin-right: 0.25rem;
++  flex: none;
++  place-items: center;
++  border-radius: 0.4375rem;
++  color: inherit;
++  opacity: 0;
++  outline: none;
++  transition:
++    opacity 120ms ease,
++    background-color 120ms ease,
++    color 120ms ease;
++}
++
++.file-preview-tab[data-active='true'] .file-preview-tab-close {
++  opacity: 0.48;
++}
++
++.file-preview-tab:hover .file-preview-tab-close,
++.file-preview-tab:focus-within .file-preview-tab-close {
++  opacity: 0.72;
++}
++
++.file-preview-tab-close:hover {
++  background: var(--ui-control-hover-background);
++  color: var(--ui-text-primary);
++  opacity: 1;
++}
++
++.file-preview-tab-close:focus-visible {
++  opacity: 1;
++  box-shadow: 0 0 0 2px var(--ui-selection-background);
++}
++
++.file-preview-pane-close {
++  opacity: 0.52;
++}
++
++.file-preview-pane-close:hover,
++.file-preview-pane-close:focus-visible {
++  opacity: 1;
++}
++
++/* ── Biomedical Research skin geometry ─────────────────────────────────────
++   Marketplace themes can replace colors, but a product skin also needs type,
++   density, radius, and message geometry. Keep those changes behind the theme
++   data attribute so every existing Hermes skin remains byte-for-byte visual. */
++:root[data-hermes-theme='biomedical'] {
++  --radius-scalar: 1;
++  --conversation-text-font-size: 0.875rem;
++  --conversation-tool-font-size: 0.75rem;
++  --conversation-caption-font-size: 0.75rem;
++  --conversation-line-height: 1.375rem;
++  --message-text-indent: 0;
++  --paragraph-gap: 0.75rem;
++  --composer-width: 48rem;
++  --composer-surface-pad-x: 0.75rem;
++  --composer-surface-pad-y: 0.625rem;
++  --composer-input-min-height: 2.75rem;
++  --composer-fallback-height: 6.25rem;
++  --composer-row-gap: 0.375rem;
++  --sidebar-width: 16.5rem;
++  --sidebar-content-inline-padding: 0.75rem;
++
++  /* Codex-like light surfaces: gray-50 underlay, white content surface. */
++  --ui-bg-chrome: #f9f9f9;
++  --ui-bg-sidebar: #f9f9f9;
++  --ui-bg-editor: #ffffff;
++  --ui-bg-elevated: #ffffff;
++  --ui-bg-input: #ffffff;
++  --ui-chat-bubble-background: #f3f3f3;
++  --ui-chat-bubble-opaque-background: #f3f3f3;
++  --theme-row-hover-accent-mix: 0%;
++  --theme-row-active-accent-mix: 0%;
++  --theme-control-hover-accent-mix: 0%;
++  --theme-control-active-accent-mix: 0%;
++  --ui-row-hover-background: color-mix(in srgb, #1a1c1f 5%, transparent);
++  --ui-row-active-background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  --ui-control-hover-background: color-mix(in srgb, #1a1c1f 5%, transparent);
++  --ui-control-active-background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  --ui-green: #2f8c82;
++  --ui-cyan: #2a7195;
++  --ui-selection-background: color-mix(in srgb, #41c4bc 32%, transparent);
++  --shadow-nous:
++    0 0 0 0.0625rem color-mix(in srgb, #1a1c1f 5%, transparent),
++    0 0.25rem 0.875rem color-mix(in srgb, #000000 8%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] {
++  /* Codex-like dark surfaces: black underlay, gray-900 content surface. */
++  --ui-bg-chrome: #000000;
++  --ui-bg-sidebar: #000000;
++  --ui-bg-editor: #181818;
++  --ui-bg-elevated: #212121;
++  --ui-bg-input: #212121;
++  --ui-chat-bubble-background: #212121;
++  --ui-chat-bubble-opaque-background: #212121;
++  --ui-row-hover-background: color-mix(in srgb, #ffffff 8%, transparent);
++  --ui-row-active-background: color-mix(in srgb, #ffffff 11%, transparent);
++  --ui-control-hover-background: color-mix(in srgb, #ffffff 8%, transparent);
++  --ui-control-active-background: color-mix(in srgb, #ffffff 11%, transparent);
++  --ui-green: #5bc8bf;
++  --ui-cyan: #72b9d4;
++  --ui-selection-background: color-mix(in srgb, #41c4bc 34%, transparent);
++  --shadow-nous:
++    0 0 0 0.0625rem color-mix(in srgb, #ffffff 8%, transparent),
++    0 0.375rem 1.25rem color-mix(in srgb, #000000 38%, transparent);
++}
++
++/* Keep the conversation plane quiet: no stock branded backdrop artwork. */
++:root[data-hermes-theme='biomedical'] [data-slot='app-backdrop'] {
++  display: none;
++}
++
++/* Product lockup: the stock sidebar is still structurally Hermes, but the
++   research edition announces itself before navigation starts. */
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-brand'] {
++  display: grid;
++  grid-template-columns: 2rem minmax(0, 1fr) auto;
++  align-items: center;
++  gap: 0.625rem;
++  margin: 0 0 0.75rem;
++  padding: 0.625rem;
++  border: 1px solid color-mix(in srgb, #2a7195 18%, var(--dt-border));
++  border-radius: 0.75rem;
++  background: linear-gradient(
++    135deg,
++    color-mix(in srgb, #2a7195 8%, var(--dt-card)),
++    color-mix(in srgb, #41c4bc 5%, var(--dt-card))
++  );
++  box-shadow: inset 0 1px color-mix(in srgb, #ffffff 70%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-brand'] {
++  border-color: color-mix(in srgb, #5bc8bf 22%, var(--dt-border));
++  background: linear-gradient(
++    135deg,
++    color-mix(in srgb, #2a7195 17%, #181818),
++    color-mix(in srgb, #41c4bc 8%, #181818)
++  );
++  box-shadow: inset 0 1px color-mix(in srgb, #ffffff 8%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-mark'] {
++  display: grid;
++  width: 2rem;
++  height: 2rem;
++  place-items: center;
++  border-radius: 0.625rem;
++  color: #ffffff;
++  background: linear-gradient(145deg, #2a7195, #41a9a4);
++  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, #2a7195 20%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-mark'] svg,
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-mark'] svg {
++  width: 1.125rem;
++  height: 1.125rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] {
++  display: flex;
++  min-width: 0;
++  flex-direction: column;
++  gap: 0.1875rem;
++  text-align: left;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] strong {
++  overflow: hidden;
++  color: var(--ui-text-primary);
++  font-size: 0.75rem;
++  font-weight: 650;
++  line-height: 1;
++  letter-spacing: -0.01em;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] small {
++  overflow: hidden;
++  color: var(--ui-text-tertiary);
++  font-size: 0.5625rem;
++  font-weight: 600;
++  line-height: 1;
++  letter-spacing: 0.075em;
++  text-overflow: ellipsis;
++  text-transform: uppercase;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-status'] {
++  width: 0.4375rem;
++  height: 0.4375rem;
++  border: 2px solid color-mix(in srgb, #ffffff 80%, transparent);
++  border-radius: 9999px;
++  background: #41a99f;
++  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, #41c4bc 14%, transparent);
++}
++
++/* The empty workspace is a useful research launcher, not only a greeting. */
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro'] > div {
++  max-width: 48rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-wordmark'] {
++  display: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro'] {
++  position: relative;
++  isolation: isolate;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro']::before {
++  position: absolute;
++  z-index: -1;
++  inset: -4rem -7rem;
++  background:
++    radial-gradient(circle at 50% 28%, color-mix(in srgb, #41c4bc 9%, transparent), transparent 34%),
++    linear-gradient(color-mix(in srgb, #2a7195 4%, transparent) 1px, transparent 1px),
++    linear-gradient(90deg, color-mix(in srgb, #2a7195 4%, transparent) 1px, transparent 1px);
++  background-size:
++    auto,
++    2rem 2rem,
++    2rem 2rem;
++  content: '';
++  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 72%);
++  pointer-events: none;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='aui_intro']::before {
++  background:
++    radial-gradient(circle at 50% 28%, color-mix(in srgb, #41c4bc 14%, transparent), transparent 34%),
++    linear-gradient(color-mix(in srgb, #72b9d4 6%, transparent) 1px, transparent 1px),
++    linear-gradient(90deg, color-mix(in srgb, #72b9d4 6%, transparent) 1px, transparent 1px);
++  background-size:
++    auto,
++    2rem 2rem,
++    2rem 2rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-lockup'] {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.5rem;
++  margin-bottom: 1rem;
++  color: var(--ui-text-primary);
++  font-size: 0.6875rem;
++  font-weight: 650;
++  letter-spacing: 0.01em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-mark'] {
++  display: grid;
++  width: 1.75rem;
++  height: 1.75rem;
++  place-items: center;
++  border-radius: 0.5625rem;
++  color: #ffffff;
++  background: linear-gradient(145deg, #2a7195, #41b5ad);
++  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, #2a7195 20%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-edition'] {
++  padding: 0.25rem 0.4375rem;
++  border: 1px solid color-mix(in srgb, #2a7195 18%, var(--dt-border));
++  border-radius: 9999px;
++  color: #2a7195;
++  background: color-mix(in srgb, #2a7195 5%, var(--dt-card));
++  font-size: 0.5625rem;
++  font-weight: 700;
++  letter-spacing: 0.075em;
++  text-transform: uppercase;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-edition'] {
++  color: #72cfc7;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-headline'] {
++  display: block;
++  margin-bottom: 0.75rem;
++  font-family: var(--dt-font-sans);
++  font-size: clamp(1.75rem, 3vw, 2.5rem);
++  font-weight: 620;
++  line-height: 1.05;
++  letter-spacing: -0.045em;
++  color: var(--ui-text-primary);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-headline']::before {
++  content: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-body'] {
++  max-width: 38rem;
++  margin-inline: auto;
++  color: var(--ui-text-secondary);
++  font-size: 0.8125rem;
++  line-height: 1.45;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-research-launcher'] {
++  margin-top: 1.5rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow'] {
++  display: grid;
++  width: min(100%, 41rem);
++  grid-template-columns:
++    max-content minmax(1.25rem, 1fr)
++    max-content minmax(1.25rem, 1fr)
++    max-content minmax(1.25rem, 1fr)
++    max-content;
++  align-items: center;
++  gap: 0.375rem;
++  margin: 0 auto;
++  color: var(--ui-text-tertiary);
++  font-size: 0.625rem;
++  font-weight: 620;
++  letter-spacing: 0.025em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] {
++  display: grid;
++  height: 1.5rem;
++  grid-template-columns: 1.5rem auto;
++  align-items: center;
++  gap: 0.375rem;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] .codicon {
++  display: grid;
++  width: 1.5rem;
++  height: 1.5rem;
++  place-items: center;
++  color: #2f8c82;
++  font-size: 0.75rem;
++  line-height: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] b {
++  font: inherit;
++  line-height: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-connector'] {
++  width: 100%;
++  height: 1px;
++  align-self: center;
++  background: linear-gradient(
++    90deg,
++    color-mix(in srgb, #2a7195 12%, transparent),
++    color-mix(in srgb, #41c4bc 40%, transparent)
++  );
++}
++
++/* Codex transcripts read as a centered document with a compact human bubble,
++   instead of a stack of full-width cards. */
++:root[data-hermes-theme='biomedical'] [data-slot='aui_thread-content'] {
++  padding-inline: 2rem;
++}
++
++:root[data-hermes-theme='biomedical'] .composer-human-message {
++  width: fit-content;
++  max-width: min(82%, 42rem);
++  margin-left: auto;
++  padding: 0.625rem 0.875rem;
++  border-color: var(--dt-user-bubble-border);
++  border-radius: 1.25rem;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical'] .checkpoint-container {
++  align-self: flex-end;
++}
++
++/* Opaque, softly elevated input surface; translucency is reserved for menus. */
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root'] {
++  --composer-fill: color-mix(in srgb, var(--dt-card) 97%, transparent);
++  border-radius: 1.25rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-surface'] {
++  border-color: color-mix(in srgb, var(--dt-foreground) 11%, transparent) !important;
++  box-shadow:
++    0 0.0625rem 0.125rem color-mix(in srgb, #000000 5%, transparent),
++    0 0.375rem 1.5rem color-mix(in srgb, #000000 7%, transparent);
++}
++
++/* Codex-style composer: a generous writing row over a quiet control row.
++   Stable data slots keep the theme override independent of Tailwind's
++   generated class names and leave every other Hermes skin unchanged. */
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-fade'] {
++  min-height: 5.75rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-layout'] {
++  display: grid;
++  grid-template-columns: auto minmax(0, 1fr) auto !important;
++  grid-template-areas:
++    'input input input'
++    'menu . controls' !important;
++  align-items: center !important;
++  column-gap: 0.5rem !important;
++  row-gap: 0.375rem !important;
++}
++
++:root[data-hermes-theme='biomedical']
++  [data-slot='composer-root']:not([data-popped-out])
++  [data-slot='composer-leading'] {
++  grid-area: menu;
++  align-self: center;
++  transform: none;
++}
++
++:root[data-hermes-theme='biomedical']
++  [data-slot='composer-root']:not([data-popped-out])
++  [data-slot='composer-input-area'] {
++  grid-area: input;
++  width: 100%;
++}
++
++:root[data-hermes-theme='biomedical']
++  [data-slot='composer-root']:not([data-popped-out])
++  [data-slot='composer-actions'] {
++  grid-area: controls;
++  min-height: 2rem;
++}
++
++:root[data-hermes-theme='biomedical']
++  [data-slot='composer-root']:not([data-popped-out])
++  [data-slot='composer-rich-input'] {
++  width: 100%;
++  min-height: 2.75rem;
++  padding: 0.25rem 0.25rem 0.375rem;
++  font-size: 0.875rem;
++  line-height: 1.45;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='composer-surface'] {
++  border-color: color-mix(in srgb, #ffffff 12%, transparent) !important;
++  box-shadow:
++    0 0.0625rem 0.125rem color-mix(in srgb, #000000 25%, transparent),
++    0 0.5rem 1.75rem color-mix(in srgb, #000000 32%, transparent);
++}
++
++/* Slightly roomier navigation rows match Codex's 32px rhythm. */
++:root[data-hermes-theme='biomedical'] [data-sidebar='menu-button'] {
++  min-height: 2rem;
++}
++
++/* Settings adopts the same calm hierarchy as Codex: a clearly tinted rail,
++   a narrow readable content column, and soft module surfaces instead of one
++   undifferentiated white sheet. Slots keep this skin isolated from stock
++   Hermes themes and resilient to class-name churn in the shared overlay. */
++:root[data-hermes-theme='biomedical'] .settings-overlay {
++  border-color: color-mix(in srgb, #1a1c1f 10%, transparent);
++  border-radius: 1rem;
++  background: #fbfbfb;
++  box-shadow:
++    0 1.5rem 4.5rem color-mix(in srgb, #000000 16%, transparent),
++    0 0 0 0.0625rem color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout {
++  grid-template-columns: 14.25rem minmax(0, 1fr);
++  background: #fbfbfb;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout > aside {
++  gap: 0.1875rem;
++  border-right: 1px solid color-mix(in srgb, #1a1c1f 7%, transparent);
++  background: #f1f2f2;
++  padding-inline: 0.75rem;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout [data-slot='overlay-nav-item'] {
++  height: 1.875rem;
++  border: 0;
++  border-radius: 0.5rem;
++  padding-inline: 0.625rem;
++  color: color-mix(in srgb, var(--dt-foreground) 62%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout [data-slot='overlay-nav-item'][data-active='true'] {
++  background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  color: var(--dt-foreground);
++  font-weight: 560;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout [data-slot='overlay-nav-item'][data-active='true'] svg {
++  color: #2a7195;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout [data-slot='overlay-nav-item'][data-active='false']:hover {
++  background: color-mix(in srgb, #1a1c1f 4.5%, transparent);
++  color: var(--dt-foreground);
++}
++
++:root[data-hermes-theme='biomedical'] .settings-main {
++  max-width: none;
++  background: #fbfbfb;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] {
++  width: min(100%, 48rem);
++  margin: 0 auto;
++  padding: 0 2rem 0.875rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] h1 {
++  color: var(--dt-foreground);
++  font-size: 0.9375rem;
++  font-weight: 650;
++  letter-spacing: -0.0125em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-body'] {
++  display: flex;
++  min-height: 0;
++  flex: 1;
++  flex-direction: column;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-body'] > [data-slot='settings-content'] {
++  height: 100%;
++  flex: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content-scroll'] {
++  width: min(100%, 48rem);
++  margin-inline: auto;
++  padding-right: 2rem;
++  padding-left: 2rem;
++}
++
++/* Most legacy panels already print their own first heading. The settings
++   shell now owns that page title, so suppress only that first duplicate while
++   leaving real section labels (Updates, Auxiliary models, etc.) intact. */
++:root[data-hermes-theme='biomedical']
++  [data-slot='settings-content-scroll']
++  > [data-slot='settings-section-heading']:first-child,
++:root[data-hermes-theme='biomedical']
++  [data-slot='settings-content-scroll']
++  > div:first-child
++  > [data-slot='settings-section-heading']:first-child {
++  display: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] {
++  border: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0.875rem;
++  background: #f1f2f2;
++  padding: 0.875rem 1rem;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-section-heading'] {
++  margin-bottom: 0.375rem;
++  padding-top: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-row'] {
++  margin-bottom: 0.5rem;
++  overflow: hidden;
++  border: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0.75rem;
++  background: #f1f2f2;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-row'] > div {
++  padding-inline: 0.875rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] {
++  margin-bottom: 0;
++  border: 0;
++  border-top: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0;
++  background: transparent;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row']:first-child {
++  border-top: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] > div {
++  padding-inline: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] input,
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] textarea,
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] [role='combobox'] {
++  background: color-mix(in srgb, #ffffff 88%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] .settings-overlay,
++:root.dark[data-hermes-theme='biomedical'] .settings-split-layout,
++:root.dark[data-hermes-theme='biomedical'] .settings-main {
++  background: #171717;
++}
++
++:root.dark[data-hermes-theme='biomedical'] .settings-split-layout > aside {
++  border-right-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: #202020;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-module'],
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-row'] {
++  border-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: #222222;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 4%, transparent) inset;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] {
++  border-top-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: transparent;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] input,
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] textarea,
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] [role='combobox'] {
++  background: color-mix(in srgb, #ffffff 4%, #222222);
++}
++
++@media (max-width: 48rem) {
++  :root[data-hermes-theme='biomedical'] .settings-split-layout {
++    grid-template-columns: 1fr;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] {
++    padding: 0 1.25rem 0.75rem;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='settings-content-scroll'] {
++    padding-right: 1.25rem;
++    padding-left: 1.25rem;
++  }
++}
++
++@media (max-width: 900px), (max-height: 720px) {
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow'] {
++    display: none;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-research-launcher'] {
++    margin-top: 1rem;
++  }
++}
++
+ /* Sidebar sections: tall viewports give each its own scroller; compact ones
+    (this variant) flatten everything into one shared scroll. See ChatSidebar. */
+ @custom-variant compact (@media (max-height: 768px));
+@@ -1337,6 +2087,14 @@ text-* variant utilities. */ .btn-arc {
+   transition: opacity 120ms ease-out;
+ }
+ 
++/* A GNT task card is a primary business result, not dimmed reasoning
++   scaffolding. Keep its white surface and text fully legible even while the
++   surrounding thinking disclosure is open. */
++[data-slot='aui_assistant-message-content']
++  > [data-slot='aui_thinking-disclosure']:has([data-slot='gnt-pipeline-tool']) {
++  opacity: 1;
++}
++
+ /* Lift on hover or *keyboard* focus only. `:focus-within` also matches the
+    focus a mouse click leaves on the disclosure toggle, which kept a row lit
+    after you clicked to collapse it; `:has(:focus-visible)` excludes that. */
+diff --git a/apps/desktop/src/themes/presets.ts b/apps/desktop/src/themes/presets.ts
+index 9cfb880..d3e6bed 100644
+--- a/apps/desktop/src/themes/presets.ts
++++ b/apps/desktop/src/themes/presets.ts
+@@ -277,16 +277,83 @@ export const slateTheme: DesktopTheme = {
+   }
+ }
+ 
++/**
++ * Biomedical Research — a Codex-like neutral workspace with restrained
++ * scientific blue/teal signals inspired by Biomni. Geometry refinements that
++ * cannot live in a color palette are scoped to this theme in styles.css.
++ */
++export const biomedicalTheme: DesktopTheme = {
++  name: 'biomedical',
++  label: 'Biomedical Research',
++  description: 'Codex-inspired workspace for scientific discovery',
++  colors: {
++    background: '#F9F9F9',
++    foreground: '#1A1C1F',
++    card: '#FFFFFF',
++    cardForeground: '#1A1C1F',
++    muted: '#F3F3F3',
++    mutedForeground: '#6F6F6F',
++    popover: '#FFFFFF',
++    popoverForeground: '#1A1C1F',
++    primary: '#1A1C1F',
++    primaryForeground: '#FFFFFF',
++    secondary: '#F3F3F3',
++    secondaryForeground: '#414141',
++    accent: '#EDEDED',
++    accentForeground: '#1A1C1F',
++    border: 'color-mix(in srgb, #1A1C1F 8%, transparent)',
++    input: 'color-mix(in srgb, #1A1C1F 12%, transparent)',
++    ring: '#2A7195',
++    midground: '#2A7195',
++    composerRing: '#5D5D5D',
++    destructive: '#D13B3B',
++    destructiveForeground: '#FFFFFF',
++    sidebarBackground: '#F9F9F9',
++    sidebarBorder: 'color-mix(in srgb, #1A1C1F 8%, transparent)',
++    userBubble: '#F3F3F3',
++    userBubbleBorder: 'color-mix(in srgb, #1A1C1F 5%, transparent)'
++  },
++  darkColors: {
++    background: '#000000',
++    foreground: '#FFFFFF',
++    card: '#181818',
++    cardForeground: '#FFFFFF',
++    muted: '#303030',
++    mutedForeground: '#AFAFAF',
++    popover: '#212121',
++    popoverForeground: '#FFFFFF',
++    primary: '#FFFFFF',
++    primaryForeground: '#0D0D0D',
++    secondary: '#303030',
++    secondaryForeground: '#EDEDED',
++    accent: '#212121',
++    accentForeground: '#FFFFFF',
++    border: 'color-mix(in srgb, #FFFFFF 8%, transparent)',
++    input: 'color-mix(in srgb, #FFFFFF 16%, transparent)',
++    ring: '#5BC8BF',
++    midground: '#5BC8BF',
++    composerRing: '#AFAFAF',
++    destructive: '#E05252',
++    destructiveForeground: '#FFFFFF',
++    sidebarBackground: '#000000',
++    sidebarBorder: 'color-mix(in srgb, #FFFFFF 8%, transparent)',
++    userBubble: '#212121',
++    userBubbleBorder: 'color-mix(in srgb, #FFFFFF 5%, transparent)'
++  },
++  typography: DEFAULT_TYPOGRAPHY
++}
++
+ export const BUILTIN_THEMES: Record<string, DesktopTheme> = {
+   nous: nousTheme,
+   midnight: midnightTheme,
+   ember: emberTheme,
+   mono: monoTheme,
+   cyberpunk: cyberpunkTheme,
+-  slate: slateTheme
++  slate: slateTheme,
++  biomedical: biomedicalTheme
+ }
+ 
+ export const BUILTIN_THEME_LIST = Object.values(BUILTIN_THEMES)
+ 
+ /** Skin used when nothing is persisted or the persisted name is retired. */
+-export const DEFAULT_SKIN_NAME = 'nous'
++export const DEFAULT_SKIN_NAME = 'biomedical'
+diff --git a/model_tools.py b/model_tools.py
+index c59c189..9f809ad 100644
+--- a/model_tools.py
++++ b/model_tools.py
+@@ -1134,6 +1134,8 @@ def handle_function_call(
+                 task_id=task_id,
+                 tool_call_id=tool_call_id,
+                 session_id=session_id,
++                turn_id=turn_id,
++                api_request_id=api_request_id,
+                 user_task=user_task,
+                 enabled_tools=enabled_tools,
+                 skip_pre_tool_call_hook=skip_pre_tool_call_hook,
+@@ -1266,6 +1268,9 @@ def handle_function_call(
+                         function_name, next_args,
+                         task_id=task_id,
+                         session_id=session_id,
++                        tool_call_id=tool_call_id,
++                        turn_id=turn_id,
++                        api_request_id=api_request_id,
+                         enabled_tools=sandbox_enabled,
+                     )
+             else:
+@@ -1274,6 +1279,9 @@ def handle_function_call(
+                         function_name, next_args,
+                         task_id=task_id,
+                         session_id=session_id,
++                        tool_call_id=tool_call_id,
++                        turn_id=turn_id,
++                        api_request_id=api_request_id,
+                         user_task=user_task,
+                     )
+             from hermes_cli.middleware import run_tool_execution_middleware
+diff --git a/apps/desktop/src/app/chat/composer/gnt-mode.tsx b/apps/desktop/src/app/chat/composer/gnt-mode.tsx
+new file mode 100644
+index 0000000..0855912
+--- /dev/null
++++ b/apps/desktop/src/app/chat/composer/gnt-mode.tsx
+@@ -0,0 +1,428 @@
++import { useStore } from '@nanostores/react'
++import {
++  IconCircleCheck,
++  IconDna2,
++  IconFileText,
++  IconPlus,
++  IconShieldCheck,
++  IconUser,
++  IconUsersGroup,
++  IconX
++} from '@tabler/icons-react'
++import { type ComponentType, useEffect, useMemo } from 'react'
++
++import { Button } from '@/components/ui/button'
++import { pluginRest } from '@/hermes'
++import {
++  GNT_ROLES_BY_MODE,
++  type GntAnalysisMode,
++  type GntFileRole,
++  type GntReferenceGenome,
++  isVcfAttachment,
++  reconcileGntRoles,
++  validateGntSubmission
++} from '@/lib/gnt-pipeline'
++import { cn } from '@/lib/utils'
++import type { ComposerAttachment } from '@/store/composer'
++import { $gntComposerSettings, $gntPluginStatus, updateGntComposerSettings } from '@/store/gnt-pipeline'
++
++import { useComposerScope } from './scope'
++
++interface ModeOption {
++  description: string
++  icon: ComponentType<{ className?: string; stroke?: number }>
++  label: string
++  value: GntAnalysisMode
++}
++
++const MODE_OPTIONS: ModeOption[] = [
++  { value: 'phenotype_only', label: '仅病例', description: '无需 VCF', icon: IconFileText },
++  { value: 'single', label: '单样本', description: '1 个 VCF', icon: IconUser },
++  { value: 'family', label: '家系 Trio', description: '3 人一一对应', icon: IconUsersGroup }
++]
++
++const GENOME_OPTIONS: Array<{ label: string; short: string; value: GntReferenceGenome }> = [
++  { value: 'auto', label: '自动识别', short: 'Auto' },
++  { value: 'GRCh37', label: 'GRCh37 / hg19', short: 'hg19' },
++  { value: 'GRCh38', label: 'GRCh38 / hg38', short: 'hg38' }
++]
++
++const ROLE_META: Record<GntFileRole, { description: string; initial: string; label: string; pickerTitle: string }> = {
++  vcf: { label: '受检样本', initial: 'S', description: '该病例对应的单一样本', pickerTitle: '选择受检样本 VCF' },
++  proband_vcf: { label: '先证者', initial: 'P', description: 'Proband · 受影响成员', pickerTitle: '选择先证者 VCF' },
++  father_vcf: { label: '父亲', initial: 'F', description: 'Father · 父系样本', pickerTitle: '选择父亲 VCF' },
++  mother_vcf: { label: '母亲', initial: 'M', description: 'Mother · 母系样本', pickerTitle: '选择母亲 VCF' }
++}
++
++export function GntModeButton() {
++  const settings = useStore($gntComposerSettings)
++
++  return (
++    <Button
++      aria-label="切换罕见病诊断模式"
++      aria-pressed={settings.enabled}
++      className={cn(
++        'h-(--composer-control-size) shrink-0 gap-1.5 rounded-full px-2.5 text-[0.68rem] font-semibold transition-all',
++        settings.enabled
++          ? 'bg-[#2a7195] text-white shadow-[0_3px_10px_color-mix(in_srgb,#2a7195_24%,transparent)] hover:bg-[#245f7e] hover:text-white'
++          : 'text-(--ui-text-tertiary) hover:bg-[color-mix(in_srgb,#2a7195_9%,transparent)] hover:text-[#2a7195]'
++      )}
++      onClick={() => updateGntComposerSettings({ enabled: !settings.enabled })}
++      type="button"
++      variant="ghost"
++    >
++      <IconDna2 aria-hidden className="size-3.5" stroke={2.1} />
++      <span className="hidden sm:inline">罕见病</span>
++    </Button>
++  )
++}
++
++export function GntModePanel({
++  attachments,
++  caseText,
++  onPickFiles,
++  onRemoveAttachment
++}: {
++  attachments: ComposerAttachment[]
++  caseText: string
++  onPickFiles?: (gntRole?: GntFileRole) => void
++  onRemoveAttachment?: (id: string) => void
++}) {
++  const settings = useStore($gntComposerSettings)
++  const pluginStatus = useStore($gntPluginStatus)
++  const scope = useComposerScope()
++  const vcfFiles = useMemo(() => attachments.filter(isVcfAttachment), [attachments])
++  const expectedRoles = GNT_ROLES_BY_MODE[settings.analysisMode]
++
++  useEffect(() => {
++    if (!settings.enabled) {
++      return
++    }
++
++    let active = true
++    let timer: number | undefined
++
++    const checkPlugin = async () => {
++      try {
++        const result = await pluginRest<{ ok: boolean }>('gnt-pipeline', '/health', { timeoutMs: 8000 })
++
++        if (active) {
++          $gntPluginStatus.set(result?.ok ? 'ready' : 'unavailable')
++        }
++      } catch {
++        if (active) {
++          $gntPluginStatus.set('unavailable')
++        }
++      } finally {
++        if (active && $gntPluginStatus.get() !== 'ready') {
++          timer = window.setTimeout(checkPlugin, 10_000)
++        }
++      }
++    }
++
++    $gntPluginStatus.set('checking')
++    void checkPlugin()
++
++    return () => {
++      active = false
++
++      if (timer !== undefined) {
++        window.clearTimeout(timer)
++      }
++    }
++  }, [settings.enabled])
++
++  useEffect(() => {
++    if (!settings.enabled) {
++      return
++    }
++
++    const reconciled = reconcileGntRoles(attachments, settings.analysisMode)
++    const changed = reconciled.some((attachment, index) => attachment !== attachments[index])
++
++    if (changed) {
++      scope.attachments.$attachments.set(reconciled)
++    }
++  }, [attachments, scope.attachments.$attachments, settings.analysisMode, settings.enabled])
++
++  if (!settings.enabled) {
++    return null
++  }
++
++  const validation = validateGntSubmission(caseText, attachments, settings)
++  const unassignedVcfFiles = vcfFiles.filter(file => !file.gntRole || !expectedRoles.includes(file.gntRole))
++
++  const pluginCopy =
++    pluginStatus === 'checking' ? '连接中' : pluginStatus === 'ready' ? 'Pipeline 已连接' : 'Pipeline 未连接'
++
++  return (
++    <section
++      className="relative overflow-hidden rounded-[18px] border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_98%,transparent)] p-3 shadow-[0_6px_18px_color-mix(in_srgb,#111827_7%,transparent)]"
++      data-slot="gnt-composer-mode"
++    >
++      <div className="relative flex items-center gap-2.5">
++        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[linear-gradient(145deg,#2a7195,#41a9a4)] text-white shadow-[0_4px_12px_color-mix(in_srgb,#2a7195_24%,transparent)]">
++          <IconDna2 aria-hidden className="size-4.5" stroke={2.1} />
++        </span>
++        <div className="min-w-0 flex-1">
++          <div className="flex items-center gap-2">
++            <span className="text-[0.76rem] font-semibold tracking-[-0.01em] text-foreground">罕见病诊断</span>
++            <span className="rounded-full border border-[color-mix(in_srgb,#2a7195_18%,transparent)] bg-[color-mix(in_srgb,#2a7195_7%,transparent)] px-1.5 py-0.5 text-[0.52rem] font-semibold uppercase tracking-[0.08em] text-[#2a7195]">
++              GNT
++            </span>
++          </div>
++          <p className="mt-0.5 text-[0.6rem] text-(--ui-text-tertiary)">病例与基因型文件将发送至公司私有 Pipeline</p>
++        </div>
++        <span
++          className={cn(
++            'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[0.58rem] font-medium',
++            pluginStatus === 'ready'
++              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
++              : pluginStatus === 'unavailable'
++                ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
++                : 'bg-[color-mix(in_srgb,#2a7195_8%,transparent)] text-[#2a7195]'
++          )}
++        >
++          <span
++            className={cn(
++              'size-1.5 rounded-full',
++              pluginStatus === 'ready'
++                ? 'bg-emerald-500'
++                : pluginStatus === 'unavailable'
++                  ? 'bg-amber-500'
++                  : 'animate-pulse bg-[#2a7195]'
++            )}
++          />
++          {pluginCopy}
++        </span>
++        <Button
++          aria-label="关闭罕见病诊断模式"
++          className="size-7 rounded-lg text-(--ui-text-tertiary) hover:bg-black/5 hover:text-foreground dark:hover:bg-white/8"
++          onClick={() => updateGntComposerSettings({ enabled: false })}
++          size="icon"
++          type="button"
++          variant="ghost"
++        >
++          <IconX aria-hidden className="size-3.5" stroke={1.9} />
++        </Button>
++      </div>
++
++      <div className="relative mt-3 grid grid-cols-3 gap-1.5 rounded-xl bg-(--ui-bg-tertiary)/70 p-1 ring-1 ring-inset ring-(--ui-stroke-tertiary)">
++        {MODE_OPTIONS.map(option => {
++          const Icon = option.icon
++          const active = settings.analysisMode === option.value
++
++          return (
++            <button
++              aria-pressed={active}
++              className={cn(
++                'group flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition-all',
++                active
++                  ? 'bg-[#2a7195] text-white shadow-[0_3px_9px_color-mix(in_srgb,#2a7195_20%,transparent)]'
++                  : 'text-(--ui-text-secondary) hover:bg-[color-mix(in_srgb,#2a7195_7%,transparent)] hover:text-[#2a7195]'
++              )}
++              key={option.value}
++              onClick={() => updateGntComposerSettings({ analysisMode: option.value })}
++              type="button"
++            >
++              <Icon aria-hidden className="size-3.5 shrink-0" stroke={active ? 2.1 : 1.8} />
++              <span className="min-w-0">
++                <span className="block truncate text-[0.62rem] font-semibold">{option.label}</span>
++                <span
++                  className={cn('block truncate text-[0.5rem]', active ? 'text-white/65' : 'text-(--ui-text-tertiary)')}
++                >
++                  {option.description}
++                </span>
++              </span>
++            </button>
++          )
++        })}
++      </div>
++
++      {settings.analysisMode !== 'phenotype_only' && (
++        <div className="relative mt-3">
++          <div className="mb-1.5 flex items-center justify-between gap-2">
++            <div className="flex items-center gap-1.5 text-[0.6rem] font-semibold text-foreground/80">
++              <IconShieldCheck aria-hidden className="size-3.5 text-[#2a7195]" stroke={1.9} />
++              {settings.analysisMode === 'family' ? '家庭成员与 VCF 一一对应' : '受检样本 VCF'}
++            </div>
++            <span className="text-[0.53rem] text-(--ui-text-tertiary)">
++              {settings.analysisMode === 'family' ? '每个槽位只能选择 1 个文件' : '仅接受 .vcf / .vcf.gz'}
++            </span>
++          </div>
++
++          <div className={cn('grid gap-2', settings.analysisMode === 'family' ? 'sm:grid-cols-3' : 'grid-cols-1')}>
++            {expectedRoles.map(role => (
++              <GntFileSlot
++                attachment={vcfFiles.find(file => file.gntRole === role)}
++                key={role}
++                onPick={() => onPickFiles?.(role)}
++                onRemove={onRemoveAttachment}
++                role={role}
++              />
++            ))}
++          </div>
++
++          {unassignedVcfFiles.length > 0 && (
++            <div className="mt-2 rounded-xl border border-amber-500/20 bg-amber-500/7 px-2.5 py-2">
++              <div className="text-[0.58rem] font-medium text-amber-700 dark:text-amber-300">
++                检测到 {unassignedVcfFiles.length} 个额外 VCF。家系模式只允许先证者、父亲、母亲各 1 个。
++              </div>
++              <div className="mt-1.5 flex flex-wrap gap-1">
++                {unassignedVcfFiles.map(file => (
++                  <button
++                    className="inline-flex max-w-48 items-center gap-1 rounded-md bg-background/65 px-1.5 py-1 text-[0.55rem] text-(--ui-text-secondary) ring-1 ring-inset ring-amber-500/20 hover:text-destructive"
++                    key={file.id}
++                    onClick={() => onRemoveAttachment?.(file.id)}
++                    title={`移除 ${file.label}`}
++                    type="button"
++                  >
++                    <span className="truncate">{file.label}</span>
++                    <IconX aria-hidden className="size-2.5 shrink-0" />
++                  </button>
++                ))}
++              </div>
++            </div>
++          )}
++        </div>
++      )}
++
++      <div className="relative mt-3 flex flex-wrap items-center gap-2 border-t border-(--ui-stroke-tertiary) pt-2.5">
++        <span className="text-[0.56rem] font-medium text-(--ui-text-tertiary)">参考基因组</span>
++        <div className="inline-flex items-center gap-1 rounded-lg bg-(--ui-bg-tertiary)/75 p-0.5 ring-1 ring-inset ring-(--ui-stroke-tertiary)">
++          {GENOME_OPTIONS.map(option => {
++            const active = settings.referenceGenome === option.value
++
++            return (
++              <button
++                aria-label={option.label}
++                aria-pressed={active}
++                className={cn(
++                  'rounded-md px-2 py-1 text-[0.55rem] font-medium transition-colors',
++                  active
++                    ? 'bg-(--ui-bg-elevated) text-[#2a7195] shadow-xs ring-1 ring-inset ring-[color-mix(in_srgb,#2a7195_14%,var(--ui-stroke-tertiary))]'
++                    : 'text-(--ui-text-tertiary) hover:text-foreground'
++                )}
++                key={option.value}
++                onClick={() => updateGntComposerSettings({ referenceGenome: option.value })}
++                title={option.label}
++                type="button"
++              >
++                {option.short}
++              </button>
++            )
++          })}
++        </div>
++
++        <div
++          className={cn(
++            'ml-auto flex min-w-0 items-center gap-1.5 text-[0.56rem]',
++            validation.error ? 'text-(--ui-text-tertiary)' : 'font-medium text-emerald-700 dark:text-emerald-300'
++          )}
++          title={validation.error}
++        >
++          {validation.error ? (
++            <span className="size-1.5 shrink-0 rounded-full bg-[color-mix(in_srgb,#2a7195_36%,transparent)]" />
++          ) : (
++            <IconCircleCheck aria-hidden className="size-3.5 shrink-0" stroke={2} />
++          )}
++          <span className="max-w-72 truncate">{validation.error || '病例与文件已就绪，可以开始分析'}</span>
++        </div>
++      </div>
++    </section>
++  )
++}
++
++function GntFileSlot({
++  attachment,
++  onPick,
++  onRemove,
++  role
++}: {
++  attachment?: ComposerAttachment
++  onPick: () => void
++  onRemove?: (id: string) => void
++  role: GntFileRole
++}) {
++  const meta = ROLE_META[role]
++  const ready = Boolean(attachment)
++
++  const uploadCopy =
++    attachment?.uploadState === 'uploading'
++      ? '正在同步到会话工作区…'
++      : attachment?.uploadState === 'error'
++        ? '文件同步失败'
++        : 'VCF 已绑定到该成员'
++
++  return (
++    <div
++      className={cn(
++        'group relative min-w-0 rounded-xl border p-2 transition-all',
++        ready
++          ? 'border-[color-mix(in_srgb,#2a7195_22%,var(--ui-stroke-secondary))] bg-[color-mix(in_srgb,#2a7195_3%,var(--ui-bg-elevated))] shadow-xs'
++          : 'border-dashed border-(--ui-stroke-secondary) bg-(--ui-bg-secondary)/45 hover:border-[color-mix(in_srgb,#2a7195_36%,var(--ui-stroke-secondary))] hover:bg-[color-mix(in_srgb,#2a7195_3%,var(--ui-bg-elevated))]'
++      )}
++      data-gnt-role={role}
++    >
++      <div className="flex items-center gap-2">
++        <span
++          className={cn(
++            'grid size-7 shrink-0 place-items-center rounded-lg text-[0.62rem] font-bold',
++            ready
++              ? 'bg-[linear-gradient(145deg,#2a7195,#41a9a4)] text-white shadow-[0_3px_8px_color-mix(in_srgb,#2a7195_18%,transparent)]'
++              : 'bg-[color-mix(in_srgb,#2a7195_9%,transparent)] text-[#2a7195]'
++          )}
++        >
++          {meta.initial}
++        </span>
++        <div className="min-w-0 flex-1">
++          <div className="flex items-center gap-1">
++            <span className="truncate text-[0.62rem] font-semibold text-foreground/90">{meta.label}</span>
++            {ready && <IconCircleCheck aria-hidden className="size-3 shrink-0 text-emerald-600" stroke={2.2} />}
++          </div>
++          <p className="truncate text-[0.5rem] text-(--ui-text-tertiary)">{meta.description}</p>
++        </div>
++        {attachment && (
++          <button
++            aria-label={`移除${meta.label}的 VCF`}
++            className="grid size-5 shrink-0 place-items-center rounded-md text-(--ui-text-tertiary) opacity-70 transition hover:bg-destructive/10 hover:text-destructive group-hover:opacity-100"
++            onClick={() => onRemove?.(attachment.id)}
++            title={`移除 ${attachment.label}`}
++            type="button"
++          >
++            <IconX aria-hidden className="size-3" stroke={1.9} />
++          </button>
++        )}
++      </div>
++
++      {attachment ? (
++        <div className="mt-2 flex min-w-0 items-center gap-1.5 rounded-lg bg-background/65 px-2 py-1.5 ring-1 ring-inset ring-[color-mix(in_srgb,#2a7195_12%,var(--ui-stroke-tertiary))]">
++          <IconFileText aria-hidden className="size-3.5 shrink-0 text-[#2a7195]" stroke={1.8} />
++          <div className="min-w-0 flex-1">
++            <div className="truncate text-[0.56rem] font-medium text-foreground/85" title={attachment.label}>
++              {attachment.label}
++            </div>
++            <div
++              className={cn(
++                'truncate text-[0.48rem]',
++                attachment.uploadState === 'error' ? 'text-destructive' : 'text-(--ui-text-tertiary)'
++              )}
++            >
++              {uploadCopy}
++            </div>
++          </div>
++        </div>
++      ) : (
++        <button
++          aria-label={meta.pickerTitle}
++          className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg border border-[color-mix(in_srgb,#2a7195_18%,transparent)] bg-[color-mix(in_srgb,#2a7195_7%,transparent)] px-2 py-1.5 text-[0.56rem] font-semibold text-[#2a7195] transition hover:border-[color-mix(in_srgb,#2a7195_32%,transparent)] hover:bg-[color-mix(in_srgb,#2a7195_12%,transparent)] active:scale-[0.99]"
++          onClick={onPick}
++          type="button"
++        >
++          <IconPlus aria-hidden className="size-3" stroke={2} />
++          选择该成员 VCF
++        </button>
++      )}
++    </div>
++  )
++}
+diff --git a/apps/desktop/src/components/assistant-ui/thread/file-artifacts.tsx b/apps/desktop/src/components/assistant-ui/thread/file-artifacts.tsx
+new file mode 100644
+index 0000000..d1a1cde
+--- /dev/null
++++ b/apps/desktop/src/components/assistant-ui/thread/file-artifacts.tsx
+@@ -0,0 +1,189 @@
++import { useAuiState } from '@assistant-ui/react'
++import { useMemo } from 'react'
++
++import { isFileEditTool } from '@/components/assistant-ui/tool/fallback-model'
++import { parseMaybeObject } from '@/components/assistant-ui/tool/fallback-model/format'
++import { PreviewAttachment } from '@/components/chat/preview-attachment'
++import { useI18n } from '@/i18n'
++import { FileText } from '@/lib/icons'
++import { localFileTargetFromText, previewName } from '@/lib/preview-targets'
++import { extractToolErrorMessage } from '@/lib/tool-result-summary'
++
++export interface MessageFileArtifact {
++  id: string
++  label: string
++  target: string
++  toolCallId: string
++  toolName: string
++}
++
++interface ToolLikePart {
++  args?: unknown
++  isError?: boolean
++  result?: unknown
++  toolCallId?: unknown
++  toolName?: unknown
++  type?: unknown
++}
++
++const EMPTY_CONTENT: readonly unknown[] = []
++const RESULT_PATH_FIELDS = ['resolved_path', 'path', 'file', 'filepath'] as const
++const RESULT_PATH_LIST_FIELDS = ['files_modified', 'files_created', 'created_files'] as const
++const ARG_PATH_FIELDS = ['path', 'file', 'filepath'] as const
++
++function stringField(record: Record<string, unknown>, fields: readonly string[]): string {
++  for (const field of fields) {
++    const value = record[field]
++
++    if (typeof value === 'string' && value.trim()) {
++      return value.trim()
++    }
++  }
++
++  return ''
++}
++
++function stringListField(record: Record<string, unknown>, field: string): string[] {
++  const value = record[field]
++
++  return Array.isArray(value)
++    ? value.filter((item): item is string => typeof item === 'string' && Boolean(item.trim())).map(item => item.trim())
++    : []
++}
++
++function resultPaths(result: Record<string, unknown>): string[] {
++  const paths: string[] = []
++  const direct = stringField(result, RESULT_PATH_FIELDS)
++
++  if (direct) {
++    paths.push(direct)
++  }
++
++  for (const field of RESULT_PATH_LIST_FIELDS) {
++    paths.push(...stringListField(result, field))
++  }
++
++  return paths
++}
++
++function normalizedArtifactKey(target: string): string {
++  return target
++    .replace(/^file:\/\//i, '')
++    .replace(/\\/g, '/')
++    .replace(/\/{2,}/g, '/')
++    .trim()
++}
++
++function successfulCompletedFileTool(part: ToolLikePart): part is ToolLikePart & { toolName: string } {
++  if (part.type !== 'tool-call' || typeof part.toolName !== 'string' || !isFileEditTool(part.toolName)) {
++    return false
++  }
++
++  if (part.result === undefined || part.isError || extractToolErrorMessage(part.result)) {
++    return false
++  }
++
++  const result = parseMaybeObject(part.result)
++
++  return (
++    result.success !== false && result.ok !== false && !/^(?:error|failed|failure)$/i.test(String(result.status || ''))
++  )
++}
++
++/**
++ * Reconstruct the files created or changed by one settled assistant turn.
++ *
++ * The authoritative transcript already persists both the tool-call arguments
++ * and the tool result. Prefer resolved result paths so a relative `args.path`
++ * does not produce a duplicate beside its absolute `resolved_path`; fall back
++ * to the arguments for older backends that did not return path metadata.
++ */
++export function extractMessageFileArtifacts(content: unknown): MessageFileArtifact[] {
++  if (!Array.isArray(content)) {
++    return []
++  }
++
++  const artifacts = new Map<string, MessageFileArtifact>()
++
++  for (const rawPart of content) {
++    if (!rawPart || typeof rawPart !== 'object') {
++      continue
++    }
++
++    const part = rawPart as ToolLikePart
++
++    if (!successfulCompletedFileTool(part)) {
++      continue
++    }
++
++    const args = parseMaybeObject(part.args)
++    const result = parseMaybeObject(part.result)
++    const persistedResultPaths = resultPaths(result)
++    const fallbackArgPath = stringField(args, ARG_PATH_FIELDS)
++    const candidates = persistedResultPaths.length > 0 ? persistedResultPaths : fallbackArgPath ? [fallbackArgPath] : []
++
++    for (const candidate of candidates) {
++      const target = localFileTargetFromText(candidate)
++
++      if (!target) {
++        continue
++      }
++
++      const id = normalizedArtifactKey(target)
++
++      if (!id || artifacts.has(id)) {
++        continue
++      }
++
++      artifacts.set(id, {
++        id,
++        label: previewName(target),
++        target,
++        toolCallId: typeof part.toolCallId === 'string' ? part.toolCallId : '',
++        toolName: part.toolName
++      })
++    }
++  }
++
++  return [...artifacts.values()]
++}
++
++/** Stable, refresh-safe artifact footer for a completed assistant turn. */
++export function MessageFileArtifacts() {
++  const { t } = useI18n()
++
++  // Keep the selector referentially stable during streaming. The live tool
++  // rows remain the only artifact surface until the message settles; then the
++  // final content array is read once and becomes the durable artifact footer.
++  const completedContent = useAuiState(s => (s.message.status?.type === 'running' ? EMPTY_CONTENT : s.message.content))
++
++  const artifacts = useMemo(() => extractMessageFileArtifacts(completedContent), [completedContent])
++
++  if (artifacts.length === 0) {
++    return null
++  }
++
++  return (
++    <section
++      aria-label={t.assistant.thread.turnArtifacts(artifacts.length)}
++      className="mt-3 rounded-xl border border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/55 px-2.5 py-2"
++      data-slot="aui_message-file-artifacts"
++    >
++      <div className="mb-1.5 flex items-center gap-1.5 text-[0.7rem] font-medium text-(--ui-text-secondary)">
++        <FileText className="size-3.5 text-(--ui-text-tertiary)" />
++        <span>{t.assistant.thread.turnArtifacts(artifacts.length)}</span>
++      </div>
++      <div className="flex min-w-0 flex-wrap gap-1.5">
++        {artifacts.map(artifact => (
++          <PreviewAttachment
++            key={artifact.id}
++            label={artifact.label}
++            source="manual"
++            target={artifact.target}
++            variant="chip"
++          />
++        ))}
++      </div>
++    </section>
++  )
++}
+diff --git a/apps/desktop/src/components/assistant-ui/tool/gnt-pipeline.tsx b/apps/desktop/src/components/assistant-ui/tool/gnt-pipeline.tsx
+new file mode 100644
+index 0000000..6d5b2a4
+--- /dev/null
++++ b/apps/desktop/src/components/assistant-ui/tool/gnt-pipeline.tsx
+@@ -0,0 +1,398 @@
++'use client'
++
++import { type ToolCallMessagePartProps } from '@assistant-ui/react'
++import { IconDna2 } from '@tabler/icons-react'
++import { type FC, type ReactNode, useEffect, useMemo, useState } from 'react'
++
++import { Button } from '@/components/ui/button'
++import { Codicon } from '@/components/ui/codicon'
++import { GlyphSpinner } from '@/components/ui/glyph-spinner'
++import { pluginRest } from '@/hermes'
++import { AlertCircle, CheckCircle2 } from '@/lib/icons'
++import { cn } from '@/lib/utils'
++
++type JsonRecord = Record<string, unknown>
++
++interface GntTaskSnapshot {
++  schema_version: 'task-v1'
++  tool_call_id: string
++  pipeline_task_id?: null | string
++  status: string
++  stage?: null | string
++  progress: number
++  result?: JsonRecord | null
++  error?: null | string
++}
++
++const STAGES = ['病例解析', 'VCF 注释', '动态图谱', 'MedReason', 'BioReason', '交叉验证'] as const
++
++const asRecord = (value: unknown): JsonRecord =>
++  value && typeof value === 'object' && !Array.isArray(value) ? (value as JsonRecord) : {}
++
++const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
++
++function parseResult(value: unknown): JsonRecord {
++  if (typeof value === 'string') {
++    try {
++      return asRecord(JSON.parse(value))
++    } catch {
++      return {}
++    }
++  }
++
++  return asRecord(value)
++}
++
++function text(value: unknown): string {
++  return typeof value === 'string' ? value : value == null ? '' : String(value)
++}
++
++function number(value: unknown): number {
++  return typeof value === 'number' && Number.isFinite(value) ? value : 0
++}
++
++function statusCopy(status: string): string {
++  if (status === 'done') {
++    return '分析完成'
++  }
++
++  if (['error', 'failed'].includes(status)) {
++    return '分析失败'
++  }
++
++  if (['cancelled', 'canceled'].includes(status)) {
++    return '已取消'
++  }
++
++  if (status === 'timeout') {
++    return '等待超时'
++  }
++
++  if (status === 'queued' || status === 'pending' || status === 'submitting') {
++    return '等待分析'
++  }
++
++  return '分析中'
++}
++
++function requestMode(args: unknown): string | null {
++  const mode = text(asRecord(args).analysis_mode)
++
++  return mode === 'family'
++    ? '家系 Trio'
++    : mode === 'phenotype_only'
++      ? '仅病例'
++      : mode === 'single'
++        ? '单样本 VCF'
++        : null
++}
++
++export const GntPipelineTool: FC<ToolCallMessagePartProps> = ({ args, isError, result, toolCallId }) => {
++  const parsedResult = useMemo(() => parseResult(result), [result])
++  const modeLabel = requestMode(args)
++  const [snapshot, setSnapshot] = useState<GntTaskSnapshot | null>(null)
++  const [fullTask, setFullTask] = useState<JsonRecord | null>(null)
++  const [loadingFull, setLoadingFull] = useState(false)
++
++  useEffect(() => {
++    if (
++      !toolCallId ||
++      !modeLabel ||
++      toolCallId.startsWith('live-tool:') ||
++      parsedResult.status === 'done' ||
++      parsedResult.status === 'error'
++    ) {
++      return
++    }
++
++    let active = true
++    let timer: number | undefined
++
++    const poll = async () => {
++      try {
++        const next = await pluginRest<GntTaskSnapshot>(
++          'gnt-pipeline',
++          `/tasks/by-tool-call/${encodeURIComponent(toolCallId)}`,
++          { timeoutMs: 8000 }
++        )
++
++        if (!active) {
++          return
++        }
++
++        setSnapshot(next)
++
++        if (!['done', 'error', 'cancelled', 'timeout'].includes(next.status)) {
++          timer = window.setTimeout(poll, 1500)
++        }
++      } catch {
++        if (active) {
++          timer = window.setTimeout(poll, 2200)
++        }
++      }
++    }
++
++    void poll()
++
++    return () => {
++      active = false
++
++      if (timer !== undefined) {
++        window.clearTimeout(timer)
++      }
++    }
++  }, [modeLabel, parsedResult.status, toolCallId])
++
++  const normalized = Object.keys(parsedResult).length ? parsedResult : asRecord(snapshot?.result)
++  const status = text(normalized.status || snapshot?.status || (isError ? 'error' : 'running'))
++  const done = status === 'done'
++  const failed = isError || ['error', 'failed', 'cancelled', 'canceled', 'timeout'].includes(status)
++  const progress = done ? 1 : Math.max(0, Math.min(number(snapshot?.progress), 0.99))
++  const summary = asRecord(normalized.summary)
++  const patient = asRecord(normalized.patient)
++  const modules = asRecord(summary.modules)
++  const candidates = asArray(summary.candidate_variants).map(asRecord)
++  const phenotypes = asArray(patient.phenotypes).map(text).filter(Boolean)
++  const artifacts = asArray(normalized.artifacts).map(asRecord)
++  const error = asRecord(normalized.error)
++  const errorMessage = text(error.message || snapshot?.error)
++
++  const loadFullResult = async () => {
++    if (!toolCallId || loadingFull) {
++      return
++    }
++
++    setLoadingFull(true)
++
++    try {
++      setFullTask(
++        await pluginRest<JsonRecord>('gnt-pipeline', `/tasks/by-tool-call/${encodeURIComponent(toolCallId)}/result`, {
++          timeoutMs: 30_000
++        })
++      )
++    } finally {
++      setLoadingFull(false)
++    }
++  }
++
++  const clinical = asRecord(asRecord(asRecord(fullTask).result).ir)
++  const clinicalFields = asRecord(clinical.clinical)
++
++  // A gateway progress event may announce the tool before its structured
++  // arguments arrive. Do not render an invented mode or an empty task card.
++  if (!modeLabel) {
++    return null
++  }
++
++  return (
++    <section
++      className="my-2 overflow-hidden rounded-2xl border border-(--ui-stroke-secondary) bg-[color-mix(in_srgb,var(--ui-bg-elevated)_98%,transparent)] shadow-[0_5px_16px_color-mix(in_srgb,#111827_6%,transparent)]"
++      data-slot="gnt-pipeline-tool"
++    >
++      <header className="flex items-center gap-2.5 border-b border-(--ui-stroke-tertiary) px-3 py-2.5">
++        <span className="grid size-8 shrink-0 place-items-center rounded-xl bg-[color-mix(in_srgb,var(--dt-accent)_14%,transparent)] text-[var(--dt-accent)]">
++          <IconDna2 aria-hidden className="size-4.5" stroke={1.9} />
++        </span>
++        <div className="min-w-0 flex-1">
++          <div className="flex items-center gap-2">
++            <h3 className="truncate text-[0.78rem] font-semibold text-foreground">罕见病诊断</h3>
++            <span className="rounded-full bg-background/65 px-1.5 py-0.5 text-[0.58rem] text-(--ui-text-tertiary)">
++              {modeLabel}
++            </span>
++          </div>
++          <p className="mt-0.5 truncate text-[0.63rem] text-(--ui-text-tertiary)">
++            {snapshot?.stage || (done ? 'Pipeline 已生成结构化科研结果' : 'GNT Pipeline 正在处理病例与组学数据')}
++          </p>
++        </div>
++        <span
++          className={cn(
++            'inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-[0.62rem] font-medium',
++            done
++              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
++              : failed
++                ? 'bg-destructive/10 text-destructive'
++                : 'bg-[color-mix(in_srgb,var(--dt-accent)_10%,transparent)] text-[var(--dt-accent)]'
++          )}
++        >
++          {done ? (
++            <CheckCircle2 className="size-3" />
++          ) : failed ? (
++            <AlertCircle className="size-3" />
++          ) : (
++            <GlyphSpinner ariaLabel="分析中" className="size-3" spinner="breathe" />
++          )}
++          {statusCopy(status)}
++        </span>
++      </header>
++
++      {!done && !failed && (
++        <div className="px-3 py-3">
++          <div className="mb-2 h-1 overflow-hidden rounded-full bg-(--ui-bg-tertiary)">
++            <div
++              className="h-full rounded-full bg-[var(--dt-accent)] transition-[width] duration-500"
++              style={{ width: `${Math.max(4, progress * 100)}%` }}
++            />
++          </div>
++          <div className="grid grid-cols-6 gap-1">
++            {STAGES.map((stage, index) => {
++              const reached = progress >= index / STAGES.length
++
++              return (
++                <div className="min-w-0 text-center" key={stage}>
++                  <span
++                    className={cn(
++                      'mx-auto mb-1 block size-1.5 rounded-full',
++                      reached ? 'bg-[var(--dt-accent)]' : 'bg-(--ui-stroke-secondary)'
++                    )}
++                  />
++                  <span className="block truncate text-[0.52rem] text-(--ui-text-tertiary)">{stage}</span>
++                </div>
++              )
++            })}
++          </div>
++        </div>
++      )}
++
++      {failed && (
++        <div className="px-3 py-3 text-[0.7rem] leading-5 text-destructive">
++          {errorMessage || 'Pipeline 未能完成分析，请检查插件配置、VCF 文件和服务状态后重试。'}
++        </div>
++      )}
++
++      {done && (
++        <div className="grid gap-3 px-3 py-3">
++          <div className="grid grid-cols-3 gap-2">
++            <Metric label="候选变异" value={candidates.length} />
++            <Metric label="图谱节点" value={number(summary.graph_node_count)} />
++            <Metric label="图谱关系" value={number(summary.graph_edge_count)} />
++          </div>
++
++          {phenotypes.length > 0 && (
++            <ResultSection title="识别表型">
++              <div className="flex flex-wrap gap-1">
++                {phenotypes.slice(0, 12).map(phenotype => (
++                  <span
++                    className="rounded-md bg-[color-mix(in_srgb,var(--dt-accent)_9%,transparent)] px-1.5 py-0.5 font-mono text-[0.6rem] text-[var(--dt-accent)]"
++                    key={phenotype}
++                  >
++                    {phenotype}
++                  </span>
++                ))}
++              </div>
++            </ResultSection>
++          )}
++
++          {candidates.length > 0 && (
++            <ResultSection title="候选变异">
++              <div className="overflow-hidden rounded-lg border border-(--ui-stroke-tertiary)">
++                {candidates.slice(0, 6).map((candidate, index) => (
++                  <div
++                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-2 border-b border-(--ui-stroke-tertiary) px-2 py-1.5 last:border-b-0"
++                    key={`${text(candidate.id)}-${index}`}
++                  >
++                    <div className="min-w-0">
++                      <div className="truncate text-[0.68rem] font-medium text-foreground/90">
++                        {[text(candidate.gene), text(candidate.label) || text(candidate.id)]
++                          .filter(Boolean)
++                          .join(' · ')}
++                      </div>
++                      <div className="truncate text-[0.58rem] text-(--ui-text-tertiary)">{text(candidate.id)}</div>
++                    </div>
++                    <span className="self-center rounded-md bg-muted/55 px-1.5 py-0.5 text-[0.58rem] text-(--ui-text-secondary)">
++                      {text(candidate.classification) || '待解释'}
++                    </span>
++                  </div>
++                ))}
++              </div>
++            </ResultSection>
++          )}
++
++          <ResultSection title="推理模块">
++            <div className="grid grid-cols-3 gap-1.5">
++              {(['medreason', 'bioreason', 'crossvalidation'] as const).map(key => {
++                const module = asRecord(modules[key])
++
++                return (
++                  <div
++                    className="rounded-lg bg-(--ui-bg-secondary)/55 px-2 py-1.5 ring-1 ring-inset ring-(--ui-stroke-tertiary)"
++                    key={key}
++                  >
++                    <div className="text-[0.58rem] uppercase tracking-wide text-(--ui-text-tertiary)">{key}</div>
++                    <div className="mt-0.5 truncate text-[0.65rem] font-medium text-foreground/85">
++                      {text(module.status) || '—'}
++                    </div>
++                  </div>
++                )
++              })}
++            </div>
++          </ResultSection>
++
++          {(artifacts.length > 0 || normalized.full_result_available === true) && (
++            <div className="flex flex-wrap items-center gap-1.5 border-t border-(--ui-stroke-tertiary) pt-2">
++              {artifacts.slice(0, 5).map((artifact, index) => (
++                <span
++                  className="inline-flex max-w-44 items-center gap-1 rounded-md bg-(--ui-bg-secondary)/60 px-1.5 py-1 text-[0.58rem] text-(--ui-text-secondary) ring-1 ring-inset ring-(--ui-stroke-tertiary)"
++                  key={`${text(artifact.key)}-${index}`}
++                  title={text(artifact.filename)}
++                >
++                  <Codicon name="file" size="0.65rem" />
++                  <span className="truncate">{text(artifact.filename)}</span>
++                </span>
++              ))}
++              {normalized.full_result_available === true && (
++                <Button
++                  className="ml-auto h-6 rounded-md px-2 text-[0.6rem]"
++                  disabled={loadingFull}
++                  onClick={() => void loadFullResult()}
++                  type="button"
++                  variant="ghost"
++                >
++                  {loadingFull ? '读取中…' : fullTask ? '已载入完整结果' : '读取完整结果'}
++                </Button>
++              )}
++            </div>
++          )}
++
++          {fullTask && Object.keys(clinicalFields).length > 0 && (
++            <ResultSection title="临床信息">
++              <div className="grid grid-cols-2 gap-x-3 gap-y-1 rounded-lg bg-(--ui-bg-secondary)/50 px-2 py-1.5 text-[0.63rem]">
++                {Object.entries(clinicalFields)
++                  .slice(0, 8)
++                  .map(([key, value]) => (
++                    <div className="flex min-w-0 gap-1.5" key={key}>
++                      <span className="shrink-0 text-(--ui-text-tertiary)">{key}</span>
++                      <span className="truncate text-foreground/80">{text(value) || '—'}</span>
++                    </div>
++                  ))}
++              </div>
++            </ResultSection>
++          )}
++
++          <p className="text-[0.58rem] leading-4 text-(--ui-text-tertiary)">
++            {text(normalized.clinical_notice) || '研究用途结果，不构成临床诊断；患者处置需由专业人员复核。'}
++          </p>
++        </div>
++      )}
++    </section>
++  )
++}
++
++function Metric({ label, value }: { label: string; value: number }) {
++  return (
++    <div className="rounded-xl bg-(--ui-bg-secondary)/55 px-2.5 py-2 ring-1 ring-inset ring-(--ui-stroke-tertiary)">
++      <div className="text-[0.58rem] text-(--ui-text-tertiary)">{label}</div>
++      <div className="mt-0.5 text-[0.9rem] font-semibold tabular-nums text-foreground">{value}</div>
++    </div>
++  )
++}
++
++function ResultSection({ children, title }: { children: ReactNode; title: string }) {
++  return (
++    <section>
++      <h4 className="mb-1.5 text-[0.62rem] font-medium uppercase tracking-[0.08em] text-(--ui-text-tertiary)">
++        {title}
++      </h4>
++      {children}
++    </section>
++  )
++}
+diff --git a/apps/desktop/src/lib/gnt-pipeline.ts b/apps/desktop/src/lib/gnt-pipeline.ts
+new file mode 100644
+index 0000000..a084a53
+--- /dev/null
++++ b/apps/desktop/src/lib/gnt-pipeline.ts
+@@ -0,0 +1,146 @@
++export type GntAnalysisMode = 'phenotype_only' | 'single' | 'family'
++export type GntFileRole = 'vcf' | 'proband_vcf' | 'father_vcf' | 'mother_vcf'
++export type GntReferenceGenome = 'auto' | 'GRCh37' | 'GRCh38'
++
++export interface GntPipelineSubmitContext {
++  analysisMode: GntAnalysisMode
++  referenceGenome: GntReferenceGenome
++}
++
++export interface GntComposerSettings extends GntPipelineSubmitContext {
++  enabled: boolean
++}
++
++export interface GntAttachmentLike {
++  kind: string
++  label: string
++  refText?: string
++  gntRole?: GntFileRole
++}
++
++export const GNT_ROLE_ORDER: readonly GntFileRole[] = ['vcf', 'proband_vcf', 'father_vcf', 'mother_vcf']
++
++export const GNT_ROLES_BY_MODE: Record<GntAnalysisMode, readonly GntFileRole[]> = {
++  phenotype_only: [],
++  single: ['vcf'],
++  family: ['proband_vcf', 'father_vcf', 'mother_vcf']
++}
++
++export const isVcfAttachment = (attachment: Pick<GntAttachmentLike, 'kind' | 'label'>): boolean =>
++  attachment.kind === 'file' && /\.vcf(?:\.gz)?$/i.test(attachment.label.trim())
++
++/** Assign missing roles predictably while preserving the user's valid choices. */
++export function reconcileGntRoles<T extends GntAttachmentLike>(attachments: readonly T[], mode: GntAnalysisMode): T[] {
++  const required = GNT_ROLES_BY_MODE[mode]
++  const claimed = new Set<GntFileRole>()
++
++  return attachments.map(attachment => {
++    if (!isVcfAttachment(attachment) || required.length === 0) {
++      return attachment.gntRole ? { ...attachment, gntRole: undefined } : attachment
++    }
++
++    if (attachment.gntRole && required.includes(attachment.gntRole) && !claimed.has(attachment.gntRole)) {
++      claimed.add(attachment.gntRole)
++
++      return attachment
++    }
++
++    const role = required.find(candidate => !claimed.has(candidate))
++
++    if (role) {
++      claimed.add(role)
++
++      return { ...attachment, gntRole: role }
++    }
++
++    return attachment.gntRole ? { ...attachment, gntRole: undefined } : attachment
++  })
++}
++
++export type GntSubmissionValidation =
++  | { context: GntPipelineSubmitContext; error?: never }
++  | { context?: never; error: string }
++
++export function validateGntSubmission(
++  caseText: string,
++  attachments: readonly GntAttachmentLike[],
++  settings: GntComposerSettings
++): GntSubmissionValidation {
++  if (!caseText.trim()) {
++    return { error: '请先输入病例表型、病史或家系信息。' }
++  }
++
++  const vcfFiles = attachments.filter(isVcfAttachment)
++  const expectedRoles = GNT_ROLES_BY_MODE[settings.analysisMode]
++
++  if (settings.analysisMode === 'phenotype_only') {
++    return { context: { analysisMode: settings.analysisMode, referenceGenome: settings.referenceGenome } }
++  }
++
++  if (vcfFiles.length !== expectedRoles.length) {
++    return {
++      error:
++        settings.analysisMode === 'single'
++          ? '单样本模式需要上传 1 个 .vcf 或 .vcf.gz 文件。'
++          : '家系模式需要上传先证者、父亲、母亲共 3 个 VCF 文件。'
++    }
++  }
++
++  const roles = vcfFiles.map(file => file.gntRole)
++  const complete = expectedRoles.every(role => roles.filter(candidate => candidate === role).length === 1)
++
++  if (!complete) {
++    return { error: '请为每个 VCF 指定唯一的样本角色。' }
++  }
++
++  return { context: { analysisMode: settings.analysisMode, referenceGenome: settings.referenceGenome } }
++}
++
++/**
++ * Build the hidden, deterministic Agent instruction after Hermes has staged
++ * attachments and rewritten them to workspace-relative @file references.
++ * The user's visible chat bubble remains only `caseText`.
++ */
++export function buildGntAgentPrompt(
++  caseText: string,
++  attachments: readonly GntAttachmentLike[],
++  context: GntPipelineSubmitContext
++): string {
++  const expectedRoles = GNT_ROLES_BY_MODE[context.analysisMode]
++
++  const files = attachments
++    .filter(attachment => attachment.gntRole && expectedRoles.includes(attachment.gntRole))
++    .map(attachment => {
++      if (!attachment.refText) {
++        throw new Error(`VCF 文件 ${attachment.label} 尚未同步到 Hermes 会话工作区。`)
++      }
++
++      return {
++        role: attachment.gntRole as GntFileRole,
++        workspace_ref: attachment.refText
++      }
++    })
++    .sort((left, right) => GNT_ROLE_ORDER.indexOf(left.role) - GNT_ROLE_ORDER.indexOf(right.role))
++
++  if (files.length !== expectedRoles.length) {
++    throw new Error('VCF 文件角色与所选诊断模式不一致。')
++  }
++
++  const request = {
++    case_text: caseText.trim(),
++    analysis_mode: context.analysisMode,
++    files,
++    reference_genome: context.referenceGenome
++  }
++
++  return [
++    '<HERMES_GNT_PIPELINE_REQUEST schema="request-v1">',
++    'The user selected the private rare-disease diagnosis workflow.',
++    'Call gnt_pipeline_diagnose exactly once using the following JSON object as its arguments.',
++    'Do not rewrite file paths, infer different file roles, or construct the upstream HTTP request yourself.',
++    JSON.stringify(request),
++    'After the tool returns, explain the findings, evidence limitations, and concrete follow-up research steps.',
++    'Never present a research result as a confirmed clinical diagnosis.',
++    '</HERMES_GNT_PIPELINE_REQUEST>'
++  ].join('\n')
++}
+diff --git a/apps/desktop/src/store/gnt-pipeline.ts b/apps/desktop/src/store/gnt-pipeline.ts
+new file mode 100644
+index 0000000..13685a2
+--- /dev/null
++++ b/apps/desktop/src/store/gnt-pipeline.ts
+@@ -0,0 +1,30 @@
++import { atom } from 'nanostores'
++
++import { type GntAnalysisMode, type GntComposerSettings, type GntReferenceGenome } from '@/lib/gnt-pipeline'
++import { Codecs, persistentAtom } from '@/lib/persisted'
++
++const sanitizeSettings = (value: unknown): GntComposerSettings => {
++  const candidate = value && typeof value === 'object' ? (value as Partial<GntComposerSettings>) : {}
++
++  const analysisMode: GntAnalysisMode = ['phenotype_only', 'single', 'family'].includes(candidate.analysisMode ?? '')
++    ? (candidate.analysisMode as GntAnalysisMode)
++    : 'single'
++
++  const referenceGenome: GntReferenceGenome = ['auto', 'GRCh37', 'GRCh38'].includes(candidate.referenceGenome ?? '')
++    ? (candidate.referenceGenome as GntReferenceGenome)
++    : 'auto'
++
++  return { enabled: candidate.enabled === true, analysisMode, referenceGenome }
++}
++
++export const $gntComposerSettings = persistentAtom<GntComposerSettings>(
++  'hermes.desktop.gntPipeline.composer.v1',
++  { enabled: false, analysisMode: 'single', referenceGenome: 'auto' },
++  Codecs.json(sanitizeSettings)
++)
++
++export const $gntPluginStatus = atom<'checking' | 'ready' | 'unavailable'>('checking')
++
++export function updateGntComposerSettings(update: Partial<GntComposerSettings>) {
++  $gntComposerSettings.set({ ...$gntComposerSettings.get(), ...update })
++}
+

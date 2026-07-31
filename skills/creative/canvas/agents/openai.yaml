@@ -1,0 +1,4 @@
+interface:
+  display_name: "Hermes Canvas"
+  short_description: "Create interactive biomedical visual artifacts"
+  default_prompt: "Use $canvas to turn this research result into an interactive visual artifact."

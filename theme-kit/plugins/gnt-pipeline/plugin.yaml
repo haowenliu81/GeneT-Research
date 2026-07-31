@@ -1,0 +1,10 @@
+name: gnt-pipeline
+version: 0.2.1
+description: Deterministic rare-disease GNT Pipeline adapter with durable task state
+author: Internal Biomedical AI
+kind: standalone
+provides_tools:
+  - gnt_pipeline_diagnose
+requires_env:
+  - name: GNT_PIPELINE_URL
+    description: Base URL of the private GNT Pipeline server

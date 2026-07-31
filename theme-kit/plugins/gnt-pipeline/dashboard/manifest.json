@@ -1,0 +1,9 @@
+{
+  "name": "gnt-pipeline",
+  "label": "Rare Disease Pipeline",
+  "description": "Durable task API for the private GNT Pipeline integration",
+  "icon": "Dna",
+  "version": "0.1.1",
+  "tab": {"path": "/gnt-pipeline", "hidden": true},
+  "api": "plugin_api.py"
+}

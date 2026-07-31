@@ -1,0 +1,1761 @@
+diff --git a/apps/desktop/src/app/chat/composer/index.tsx b/apps/desktop/src/app/chat/composer/index.tsx
+index ce0e43d..91c01c0 100644
+--- a/apps/desktop/src/app/chat/composer/index.tsx
++++ b/apps/desktop/src/app/chat/composer/index.tsx
+@@ -994,13 +994,20 @@ export function ChatBar({
+                       ? 'grid-cols-[auto_1fr] gap-(--composer-row-gap) [grid-template-areas:"input_input"_"menu_controls"]'
+                       : 'grid-cols-[auto_1fr_auto] items-center gap-(--composer-control-gap) [grid-template-areas:"menu_input_controls"]'
+                   )}
++                  data-slot="composer-layout"
+                 >
+-                  <div className="flex translate-y-[3px] items-start gap-(--composer-control-gap) self-start [grid-area:menu]">
++                  <div
++                    className="flex translate-y-[3px] items-start gap-(--composer-control-gap) self-start [grid-area:menu]"
++                    data-slot="composer-leading"
++                  >
+                     {contextMenu}
+                     <ContribSlot area={COMPOSER_AREAS.leading} />
+                   </div>
+-                  <div className="min-w-0 [grid-area:input]">{input}</div>
+-                  <div className="flex items-center justify-end gap-(--composer-control-gap) [grid-area:controls]">
++                  <div className="min-w-0 [grid-area:input]" data-slot="composer-input-area">{input}</div>
++                  <div
++                    className="flex items-center justify-end gap-(--composer-control-gap) [grid-area:controls]"
++                    data-slot="composer-actions"
++                  >
+                     <ContribSlot area={COMPOSER_AREAS.actions} />
+                     {controls}
+                   </div>
+diff --git a/apps/desktop/src/app/chat/sidebar/index.tsx b/apps/desktop/src/app/chat/sidebar/index.tsx
+index 8add602..f48e101 100644
+--- a/apps/desktop/src/app/chat/sidebar/index.tsx
++++ b/apps/desktop/src/app/chat/sidebar/index.tsx
+@@ -1,6 +1,7 @@
+ import { KeyboardSensor, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+ import { sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+ import { useStore } from '@nanostores/react'
++import { IconDna2 } from '@tabler/icons-react'
+ import type * as React from 'react'
+ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+ import { useLocation } from 'react-router-dom'
+@@ -97,6 +98,7 @@ import {
+   setCurrentCwd
+ } from '@/store/session'
+ import { $focusedStoredSessionId, $workingSessionIds, type SplitDir } from '@/store/session-states'
++import { useTheme } from '@/themes'
+ 
+ import {
+   type AppView,
+@@ -254,6 +256,7 @@ export function ChatSidebar({
+   onTriggerCronJob
+ }: ChatSidebarProps) {
+   const { t } = useI18n()
++  const { themeName } = useTheme()
+   const s = t.sidebar
+   const { pathname } = useLocation()
+   // Contributed nav rows (plugins pairing a page with a sidebar entry) render
+@@ -1096,6 +1099,18 @@ export function ChatSidebar({
+     >
+       <SidebarContent className="gap-0 overflow-hidden bg-transparent px-2.5">
+         <SidebarGroup className="shrink-0 p-0 pb-2 pt-[calc(var(--titlebar-height)+0.375rem)]">
++          {themeName === 'biomedical' && (
++            <div data-slot="biomedical-sidebar-brand">
++              <span data-slot="biomedical-sidebar-mark">
++                <IconDna2 aria-hidden stroke={1.8} />
++              </span>
++              <span data-slot="biomedical-sidebar-name">
++                <strong>Hermes Research</strong>
++                <small>Biomedical AI Agent</small>
++              </span>
++              <span aria-label="Research workspace ready" data-slot="biomedical-sidebar-status" />
++            </div>
++          )}
+           <SidebarGroupContent>
+             <SidebarMenu className="gap-px">
+               {[...SIDEBAR_NAV, ...contributedNav].map(item => {
+diff --git a/apps/desktop/src/app/overlays/overlay-split-layout.tsx b/apps/desktop/src/app/overlays/overlay-split-layout.tsx
+index cf02002..133540f 100644
+--- a/apps/desktop/src/app/overlays/overlay-split-layout.tsx
++++ b/apps/desktop/src/app/overlays/overlay-split-layout.tsx
+@@ -99,6 +99,9 @@ export function OverlayNavItem({ active, icon: Icon, label, nested, onClick, tra
+             ? 'border-(--ui-stroke-tertiary) bg-(--ui-bg-tertiary) text-foreground'
+             : 'border-transparent bg-transparent text-(--ui-text-secondary) hover:bg-(--chrome-action-hover) hover:text-foreground'
+       )}
++      data-active={active ? 'true' : 'false'}
++      data-nested={nested ? 'true' : 'false'}
++      data-slot="overlay-nav-item"
+       onClick={onClick}
+       type="button"
+     >
+diff --git a/apps/desktop/src/app/settings/index.tsx b/apps/desktop/src/app/settings/index.tsx
+index f51cca3..a6c154f 100644
+--- a/apps/desktop/src/app/settings/index.tsx
++++ b/apps/desktop/src/app/settings/index.tsx
+@@ -283,46 +283,56 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
+     </>
+   )
+ 
++  const activeNavGroup = navGroups.find(group => group.active)
++  const activeNavChild = activeNavGroup?.children?.find(child => child.active)
++  const activeViewLabel = activeNavChild?.label ?? activeNavGroup?.label ?? ''
++
+   return (
+-    <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose}>
+-      <OverlaySplitLayout>
++    <OverlayView closeLabel={t.settings.closeSettings} onClose={onClose} rootClassName="settings-overlay">
++      <OverlaySplitLayout className="settings-split-layout">
+         <OverlayNav footer={navFooter} groups={navGroups} />
+ 
+-        <OverlayMain className="px-0 pb-0 pt-[calc(var(--titlebar-height)+1rem)]">
+-          {activeView === 'config:appearance' ? (
+-            <AppearanceSettings />
+-          ) : activeView === 'about' ? (
+-            <AboutSettings />
+-          ) : activeView === 'gateway' ? (
+-            <GatewaySettings />
+-          ) : activeView === 'keybinds' ? (
+-            <KeybindSettings />
+-          ) : activeView.startsWith('config:') ? (
+-            <ConfigSettings
+-              activeSectionId={activeView.slice('config:'.length)}
+-              importInputRef={importInputRef}
+-              onConfigSaved={onConfigSaved}
+-              onMainModelChanged={onMainModelChanged}
+-            />
+-          ) : activeView === 'providers' ? (
+-            <ProvidersSettings
+-              onClose={onClose}
+-              onConfigSaved={onConfigSaved}
+-              onMainModelChanged={onMainModelChanged}
+-              onViewChange={setProviderView}
+-              view={providerView}
+-            />
+-          ) : activeView === 'keys' ? (
+-            <KeysSettings view={keysView} />
+-          ) : activeView === 'notifications' ? (
+-            <NotificationsSettings />
+-          ) : activeView === 'billing' ? (
+-            <BillingSettings />
+-          ) : activeView === 'plugins' ? (
+-            <PluginsSettings />
+-          ) : (
+-            <SessionsSettings />
+-          )}
++        <OverlayMain className="settings-main px-0 pb-0 pt-[calc(var(--titlebar-height)+1rem)]">
++          <header className="settings-page-header" data-slot="settings-page-header">
++            <h1>{activeViewLabel}</h1>
++          </header>
++
++          <div className="settings-page-body" data-slot="settings-page-body">
++            {activeView === 'config:appearance' ? (
++              <AppearanceSettings />
++            ) : activeView === 'about' ? (
++              <AboutSettings />
++            ) : activeView === 'gateway' ? (
++              <GatewaySettings />
++            ) : activeView === 'keybinds' ? (
++              <KeybindSettings />
++            ) : activeView.startsWith('config:') ? (
++              <ConfigSettings
++                activeSectionId={activeView.slice('config:'.length)}
++                importInputRef={importInputRef}
++                onConfigSaved={onConfigSaved}
++                onMainModelChanged={onMainModelChanged}
++              />
++            ) : activeView === 'providers' ? (
++              <ProvidersSettings
++                onClose={onClose}
++                onConfigSaved={onConfigSaved}
++                onMainModelChanged={onMainModelChanged}
++                onViewChange={setProviderView}
++                view={providerView}
++              />
++            ) : activeView === 'keys' ? (
++              <KeysSettings view={keysView} />
++            ) : activeView === 'notifications' ? (
++              <NotificationsSettings />
++            ) : activeView === 'billing' ? (
++              <BillingSettings />
++            ) : activeView === 'plugins' ? (
++              <PluginsSettings />
++            ) : (
++              <SessionsSettings />
++            )}
++          </div>
+         </OverlayMain>
+       </OverlaySplitLayout>
+     </OverlayView>
+diff --git a/apps/desktop/src/app/settings/model-settings.tsx b/apps/desktop/src/app/settings/model-settings.tsx
+index c0f7617..06e490d 100644
+--- a/apps/desktop/src/app/settings/model-settings.tsx
++++ b/apps/desktop/src/app/settings/model-settings.tsx
+@@ -43,7 +43,7 @@ import { useDeepLinkHighlight } from './use-deep-link-highlight'
+ export function ModelSettingsSkeleton() {
+   return (
+     <div className="grid gap-6" data-slot="model-settings-skeleton">
+-      <section>
++      <section data-slot="settings-module">
+         <Skeleton className="mb-3 h-3 w-72 max-w-full" />
+         <div className="flex flex-wrap items-center gap-2">
+           <Skeleton className="h-8 w-40" />
+@@ -57,7 +57,7 @@ export function ModelSettingsSkeleton() {
+         </div>
+       </section>
+ 
+-      <section>
++      <section data-slot="settings-module">
+         <div className="mb-2.5 flex items-center gap-2 pt-2">
+           <Skeleton className="size-4" />
+           <Skeleton className="h-4 w-36" />
+@@ -730,7 +730,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+ 
+   return (
+     <div className="grid gap-6">
+-      <section>
++      <section data-slot="settings-module">
+         <p className="mb-3 text-xs text-muted-foreground">{m.appliesDesc}</p>
+         <div className="flex flex-wrap items-center gap-2">
+           <Select onValueChange={setSelectedProvider} value={selectedProvider}>
+@@ -855,7 +855,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+         )}
+       </section>
+ 
+-      <section>
++      <section data-slot="settings-module">
+         <div className="mb-2.5 flex items-center justify-between">
+           <SectionHeading icon={Cpu} title={m.auxiliaryTitle} />
+           <Button
+@@ -974,7 +974,7 @@ export function ModelSettings({ onMainModelChanged }: ModelSettingsProps) {
+         </div>
+       </section>
+       {moa && currentMoaPreset && (
+-        <section>
++        <section data-slot="settings-module">
+           <SectionHeading icon={Cpu} title="Mixture of Agents" />
+           <p className="mb-2 text-xs text-muted-foreground">
+             Configure named presets that appear as models under the Mixture of Agents provider. The aggregator is the
+diff --git a/apps/desktop/src/app/settings/primitives.tsx b/apps/desktop/src/app/settings/primitives.tsx
+index 4e55a2f..6bf74bb 100644
+--- a/apps/desktop/src/app/settings/primitives.tsx
++++ b/apps/desktop/src/app/settings/primitives.tsx
+@@ -14,8 +14,11 @@ import { PAGE_INSET_X } from '../layout-constants'
+ // surface (e.g. the boot-failure recovery card owns its own padding).
+ export function SettingsContent({ children, bare = false }: { children: ReactNode; bare?: boolean }) {
+   return (
+-    <section className="min-h-0 overflow-hidden">
+-      <div className={cn('h-full min-h-0 overflow-y-auto', bare ? 'px-5 pb-6' : cn('pb-20', PAGE_INSET_X))}>
++    <section className="min-h-0 overflow-hidden" data-slot="settings-content">
++      <div
++        className={cn('h-full min-h-0 overflow-y-auto', bare ? 'px-5 pb-6' : cn('pb-20', PAGE_INSET_X))}
++        data-slot="settings-content-scroll"
++      >
+         {children}
+       </div>
+     </section>
+@@ -30,7 +33,10 @@ export function Pill({ tone = 'muted', children }: { tone?: keyof typeof PILL_VA
+ 
+ export function SectionHeading({ icon: Icon, title, meta }: { icon: IconComponent; title: string; meta?: string }) {
+   return (
+-    <div className="mb-2.5 flex items-center gap-2 pt-2 text-[length:var(--conversation-text-font-size)] font-medium">
++    <div
++      className="mb-2.5 flex items-center gap-2 pt-2 text-[length:var(--conversation-text-font-size)] font-medium"
++      data-slot="settings-section-heading"
++    >
+       <Icon className="size-4 text-muted-foreground" />
+       <span>{title}</span>
+       {meta && <Pill>{meta}</Pill>}
+@@ -87,7 +93,7 @@ export function ListRow({
+     // Container-queried, not viewport-queried: the label/control split keys on
+     // the row's own pane width, so a narrow detail column (messaging, split
+     // views) stacks instead of squishing the label against minmax(15rem,…).
+-    <div className="@container">
++    <div className="@container" data-slot="settings-row">
+       <div
+         className={cn(
+           'grid gap-3 py-3',
+diff --git a/apps/desktop/src/components/Backdrop.tsx b/apps/desktop/src/components/Backdrop.tsx
+index 31525b3..04941ad 100644
+--- a/apps/desktop/src/components/Backdrop.tsx
++++ b/apps/desktop/src/components/Backdrop.tsx
+@@ -95,6 +95,7 @@ export function Backdrop() {
+         <div
+           aria-hidden
+           className="pointer-events-none absolute inset-0 z-2"
++          data-slot="app-backdrop"
+           style={{
+             mixBlendMode: statue.blendMode as CSSProperties['mixBlendMode'],
+             opacity: statue.opacity
+diff --git a/apps/desktop/src/components/assistant-ui/markdown-text.tsx b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+index a199b5a..1709295 100644
+--- a/apps/desktop/src/components/assistant-ui/markdown-text.tsx
++++ b/apps/desktop/src/components/assistant-ui/markdown-text.tsx
+@@ -29,7 +29,11 @@ import {
+   mediaPathFromMarkdownHref,
+   mediaStreamUrl
+ } from '@/lib/media'
+-import { previewTargetFromMarkdownHref } from '@/lib/preview-targets'
++import {
++  localFileTargetFromMarkdownHref,
++  localFileTargetFromText,
++  previewTargetFromMarkdownHref
++} from '@/lib/preview-targets'
+ import { cn } from '@/lib/utils'
+ 
+ import { detectEmbed, extractAlert, MarkdownAlert, RichCodeBlock, UrlEmbed } from './embeds'
+@@ -247,6 +251,19 @@ function MarkdownLink({ children, className, href, ...props }: ComponentProps<'a
+     return <PreviewAttachment source="explicit-link" target={previewTarget} />
+   }
+ 
++  const localFileTarget = localFileTargetFromMarkdownHref(href)
++
++  if (localFileTarget) {
++    return (
++      <PreviewAttachment
++        label={childrenToText(children) || undefined}
++        source="manual"
++        target={localFileTarget}
++        variant="chip"
++      />
++    )
++  }
++
+   const target = href ? normalizeExternalUrl(href) : href
+ 
+   if (!target || !/^https?:\/\//i.test(target)) {
+@@ -389,9 +406,20 @@ function MarkdownTextSurface({ containerClassName, containerProps, defer }: Mark
+         // mirroring the CSS isolate that already keeps it out of the
+         // plaintext scan. Fenced code never reaches this override; it goes
+         // through the code plugin's CodeCard path.
+-        inlineCode: ({ className, ...props }: ComponentProps<'code'>) => (
+-          <code className={className} dir="ltr" {...props} />
+-        ),
++        inlineCode: ({ children, className, ...props }: ComponentProps<'code'>) => {
++          const text = childrenToText(children)
++          const localFileTarget = localFileTargetFromText(text)
++
++          if (localFileTarget) {
++            return <PreviewAttachment label={text} source="manual" target={localFileTarget} variant="chip" />
++          }
++
++          return (
++            <code className={className} dir="ltr" {...props}>
++              {children}
++            </code>
++          )
++        },
+         // `---` as quiet spacing, not a heavy full-width rule.
+         hr: (_props: ComponentProps<'hr'>) => <div aria-hidden className="my-3" />,
+         // Lists and blockquotes have chrome that sits *beside* the text
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts b/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
+index a1e8720..6bd3e53 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback-model/index.ts
+@@ -696,6 +696,19 @@ function durationLabel(resultRecord: Record<string, unknown>): string | undefine
+ }
+ 
+ function toolPreviewTarget(toolName: string, args: Record<string, unknown>, result: Record<string, unknown>): string {
++  if (isFileEditTool(toolName)) {
++    // File tools often return workspace-relative paths such as
++    // `scripts/report.md`. The generic looksLikePath helper intentionally
++    // requires ./, ../, ~/ or /, so handle this trusted, file-specific field
++    // before the generic artifact detection.
++    const editedFile =
++      firstStringField(args, ['path', 'file', 'filepath']) || firstStringField(result, ['path', 'file', 'filepath'])
++
++    if (editedFile) {
++      return editedFile
++    }
++  }
++
+   const direct =
+     firstStringField(result, ['preview', 'url', 'target']) ||
+     firstStringField(args, ['preview', 'url', 'target', 'path', 'file', 'filepath']) ||
+diff --git a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+index bf4cfae..4f36d80 100644
+--- a/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
++++ b/apps/desktop/src/components/assistant-ui/tool/fallback.tsx
+@@ -22,6 +22,7 @@ import { ActivityTimerText } from '@/components/chat/activity-timer-text'
+ import { CompactMarkdown } from '@/components/chat/compact-markdown'
+ import { FileDiffPanel } from '@/components/chat/diff-lines'
+ import { DisclosureRow } from '@/components/chat/disclosure-row'
++import { PreviewAttachment } from '@/components/chat/preview-attachment'
+ import { ZoomableImage } from '@/components/chat/zoomable-image'
+ import { Button } from '@/components/ui/button'
+ import { Codicon } from '@/components/ui/codicon'
+@@ -34,6 +35,7 @@ import { Tip } from '@/components/ui/tooltip'
+ import { useI18n } from '@/i18n'
+ import { PrettyLink, LinkifiedText as SharedLinkifiedText, urlSlugTitleLabel } from '@/lib/external-link'
+ import { AlertCircle, CheckCircle2 } from '@/lib/icons'
++import { localFileTargetFromText } from '@/lib/preview-targets'
+ import { normalize } from '@/lib/text'
+ import { useEnterAnimation } from '@/lib/use-enter-animation'
+ import { cn } from '@/lib/utils'
+@@ -314,6 +316,9 @@ function ToolEntry({ part }: ToolEntryProps) {
+   // stack reads from. Idempotent + dedup'd, so re-renders don't churn.
+   const previewTarget = view.previewTarget
+ 
++  const editedFilePreviewTarget =
++    isFileEdit && !isPending ? localFileTargetFromText(previewTarget || view.subtitle) : null
++
+   useEffect(() => {
+     if (isPending || !previewTarget || !isPreviewableTarget(previewTarget)) {
+       return
+@@ -436,6 +441,21 @@ function ToolEntry({ part }: ToolEntryProps) {
+     </Tip>
+   ) : undefined
+ 
++  const headerAction =
++    editedFilePreviewTarget || dismissAction ? (
++      <span className="flex items-center gap-0.5">
++        {editedFilePreviewTarget && (
++          <PreviewAttachment
++            label={t.preview.tab}
++            source="manual"
++            target={editedFilePreviewTarget}
++            variant="chip"
++          />
++        )}
++        {dismissAction}
++      </span>
++    ) : undefined
++
+   if (dismissed) {
+     return null
+   }
+@@ -463,7 +483,7 @@ function ToolEntry({ part }: ToolEntryProps) {
+     >
+       <div className={cn(open && 'border-b border-(--ui-stroke-tertiary) px-2 py-1.5')}>
+         <DisclosureRow
+-          action={dismissAction}
++          action={headerAction}
+           onToggle={hasExpandableContent ? () => setToolDisclosureOpen(disclosureId, !open) : undefined}
+           open={open}
+           trailing={trailing}
+diff --git a/apps/desktop/src/components/chat/intro.tsx b/apps/desktop/src/components/chat/intro.tsx
+index 6dc365e..0ccc4c2 100644
+--- a/apps/desktop/src/components/chat/intro.tsx
++++ b/apps/desktop/src/components/chat/intro.tsx
+@@ -1,6 +1,10 @@
++import { IconDna2 } from '@tabler/icons-react'
+ import { type CSSProperties, useState } from 'react'
+ 
++import { requestComposerFocus, requestComposerInsert } from '@/app/chat/composer/focus'
++import { Codicon } from '@/components/ui/codicon'
+ import { capitalize, normalize } from '@/lib/text'
++import { useTheme } from '@/themes'
+ 
+ import introCopyJsonl from './intro-copy.jsonl?raw'
+ 
+@@ -43,6 +47,52 @@ const FALLBACK_COPY: IntroCopy[] = [
+   }
+ ]
+ 
++const BIOMEDICAL_COPY: IntroCopy[] = [
++  {
++    headline: 'What would you like to investigate?',
++    body: "Describe a research question, dataset, protocol, or paper. I'll plan the analysis, use the right tools, and keep the evidence traceable."
++  },
++  {
++    headline: 'What should we explore?',
++    body: "Bring a hypothesis, sequence, assay, or dataset. I'll connect the literature, databases, and analysis tools into a concrete workflow."
++  },
++  {
++    headline: 'Where should the evidence lead?',
++    body: "Share the biological question and the context you have. I'll inspect the evidence, make the plan explicit, and turn it into testable next steps."
++  },
++  {
++    headline: 'What research question are we working on?',
++    body: "Start with a rough idea or a precise task. I'll help move from evidence retrieval to analysis and a reproducible result."
++  }
++]
++
++const RESEARCH_STARTERS = [
++  {
++    icon: 'book',
++    title: 'Literature & evidence',
++    detail: 'Synthesize findings with traceable sources',
++    prompt: 'Build an evidence map for a biomedical target or disease. Identify the key claims, supporting studies, contradictions, and the next research questions.'
++  },
++  {
++    icon: 'graph-scatter',
++    title: 'Omics & single-cell',
++    detail: 'Turn a dataset into biological interpretation',
++    prompt: 'Plan an analysis for an omics or single-cell dataset. Start by checking the data, then propose the statistical workflow, biological interpretation, and validation steps.'
++  },
++  {
++    icon: 'beaker',
++    title: 'Drug & target discovery',
++    detail: 'Assess targets, compounds, and translational evidence',
++    prompt: 'Assess a therapeutic target or compound. Connect mechanism, disease relevance, available evidence, safety or ADMET risks, and the experiments needed to reduce uncertainty.'
++  },
++  {
++    icon: 'checklist',
++    title: 'Experimental design',
++    detail: 'Design a rigorous, reproducible study',
++    prompt: 'Design a biomedical experiment or protocol. Make the hypothesis, controls, sample strategy, readouts, analysis plan, risks, and reproducibility checks explicit.'
++  }
++] as const
++
+ function normalizeKey(value?: string): string {
+   return normalize(value)
+ }
+@@ -158,17 +208,27 @@ function resolveCopy(personality?: string, seed?: number): IntroCopy {
+ 
+ export function Intro({ personality, seed }: IntroProps) {
+   const [mountSeed] = useState(() => Math.floor(Math.random() * 100000))
+-  const copy = resolveCopy(personality, mountSeed + (seed ?? 0))
++  const { themeName } = useTheme()
++  const copy =
++    themeName === 'biomedical'
++      ? pickCopy(BIOMEDICAL_COPY, mountSeed + (seed ?? 0))
++      : resolveCopy(personality, mountSeed + (seed ?? 0))
++
++  const startResearchWorkflow = (prompt: string) => {
++    requestComposerInsert(prompt, { mode: 'block', target: 'main' })
++    requestComposerFocus('main')
++  }
+ 
+   return (
+     <div
+-      className="pointer-events-none flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8"
++      className={`${themeName === 'biomedical' ? 'pointer-events-auto' : 'pointer-events-none'} flex w-full min-w-0 flex-col items-center justify-center px-0.5 py-6 text-center text-muted-foreground sm:px-6 lg:px-8`}
+       data-slot="aui_intro"
+     >
+       <div className="w-full min-w-0">
+         <p
+           aria-label={WORDMARK}
+           className="fit-text mx-auto mb-1 w-[calc(100%-1rem)] font-['Collapse'] font-bold uppercase leading-[0.9] tracking-[0.08em] text-midground mix-blend-plus-lighter dark:text-foreground/90"
++          data-slot="aui_intro-wordmark"
+           style={{ '--fit-min': '2.75rem' } as CSSProperties}
+         >
+           <span>
+@@ -177,7 +237,67 @@ export function Intro({ personality, seed }: IntroProps) {
+           <span aria-hidden="true">{WORDMARK}</span>
+         </p>
+ 
+-        <p className="m-0 text-center leading-normal tracking-tight">{copy.body}</p>
++        {themeName === 'biomedical' && (
++          <div data-slot="biomedical-intro-lockup">
++            <span data-slot="biomedical-intro-mark">
++              <IconDna2 aria-hidden stroke={1.8} />
++            </span>
++            <span>Hermes Research</span>
++            <span data-slot="biomedical-intro-edition">Biomedical AI Agent</span>
++          </div>
++        )}
++
++        <p className="m-0 hidden" data-slot="aui_intro-headline">
++          {copy.headline}
++        </p>
++        <p className="m-0 text-center leading-normal tracking-tight" data-slot="aui_intro-body">
++          {copy.body}
++        </p>
++
++        {themeName === 'biomedical' && (
++          <div data-slot="biomedical-research-launcher">
++            <div aria-label="Research workflow" data-slot="biomedical-workflow">
++              <span data-slot="biomedical-workflow-step"><Codicon name="search" /> <b>Retrieve</b></span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step"><Codicon name="references" /> <b>Connect</b></span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step"><Codicon name="graph" /> <b>Analyze</b></span>
++              <i aria-hidden data-slot="biomedical-workflow-connector" />
++              <span data-slot="biomedical-workflow-step"><Codicon name="notebook" /> <b>Reproduce</b></span>
++            </div>
++
++            <div data-slot="biomedical-starter-heading">
++              <span>Start a research workflow</span>
++              <span>Choose a starting point — you can refine it in the prompt</span>
++            </div>
++
++            <div data-slot="biomedical-starters">
++              {RESEARCH_STARTERS.map(starter => (
++                <button
++                  data-slot="biomedical-starter"
++                  key={starter.title}
++                  onClick={() => startResearchWorkflow(starter.prompt)}
++                  type="button"
++                >
++                  <span data-slot="biomedical-starter-icon">
++                    <Codicon name={starter.icon} size="1rem" />
++                  </span>
++                  <span data-slot="biomedical-starter-copy">
++                    <strong>{starter.title}</strong>
++                    <small>{starter.detail}</small>
++                  </span>
++                  <Codicon data-slot="biomedical-starter-arrow" name="arrow-right" size="0.875rem" />
++                </button>
++              ))}
++            </div>
++
++            <div data-slot="biomedical-trust-row">
++              <span><i /> Evidence-first</span>
++              <span><i /> Tool-enabled</span>
++              <span><i /> Reproducible by design</span>
++            </div>
++          </div>
++        )}
+       </div>
+     </div>
+   )
+diff --git a/apps/desktop/src/components/chat/preview-attachment.tsx b/apps/desktop/src/components/chat/preview-attachment.tsx
+index 9cc90df..6acc3d0 100644
+--- a/apps/desktop/src/components/chat/preview-attachment.tsx
++++ b/apps/desktop/src/components/chat/preview-attachment.tsx
+@@ -2,11 +2,13 @@ import { useStore } from '@nanostores/react'
+ import { useEffect, useRef, useState } from 'react'
+ 
+ import { useI18n } from '@/i18n'
+-import { MonitorPlay } from '@/lib/icons'
++import { FileText, Loader2, MonitorPlay } from '@/lib/icons'
+ import { normalizeOrLocalPreviewTarget } from '@/lib/local-preview'
+ import { previewName } from '@/lib/preview-targets'
++import { cn } from '@/lib/utils'
+ import { notifyError } from '@/store/notifications'
+ import {
++  $filePreviewTarget,
+   $previewTarget,
+   dismissPreviewTarget,
+   type PreviewRecordSource,
+@@ -14,10 +16,23 @@ import {
+ } from '@/store/preview'
+ import { $currentCwd } from '@/store/session'
+ 
+-export function PreviewAttachment({ source = 'manual', target }: { source?: PreviewRecordSource; target: string }) {
++interface PreviewAttachmentProps {
++  label?: string
++  source?: PreviewRecordSource
++  target: string
++  variant?: 'card' | 'chip'
++}
++
++export function PreviewAttachment({
++  label,
++  source = 'manual',
++  target,
++  variant = 'card'
++}: PreviewAttachmentProps) {
+   const { t } = useI18n()
+   const cwd = useStore($currentCwd)
+   const activePreview = useStore($previewTarget)
++  const activeFilePreview = useStore($filePreviewTarget)
+   const [opening, setOpening] = useState(false)
+   const activePreviewRef = useRef(activePreview)
+   const cwdRef = useRef(cwd)
+@@ -25,7 +40,7 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+   const requestTokenRef = useRef(0)
+   const targetRef = useRef(target)
+   const name = previewName(target)
+-  const isActive = activePreview?.source === target
++  const isActive = activePreview?.source === target || activeFilePreview?.source === target
+ 
+   activePreviewRef.current = activePreview
+   cwdRef.current = cwd
+@@ -50,7 +65,9 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+       return
+     }
+ 
+-    if (isActive) {
++    // Artifact cards represent a toggleable live preview. File chips behave
++    // like editor tabs: clicking the active file simply reveals it again.
++    if (variant === 'card' && isActive) {
+       dismissPreviewTarget()
+ 
+       return
+@@ -103,6 +120,29 @@ export function PreviewAttachment({ source = 'manual', target }: { source?: Prev
+     }
+   }
+ 
++  if (variant === 'chip') {
++    return (
++      <button
++        aria-label={`Open ${label || name} in file preview`}
++        className={cn(
++          'not-prose mx-0.5 inline-flex max-w-full translate-y-px items-center gap-1.5 rounded-md border px-1.5 py-0.5 align-baseline font-mono text-[0.82em] leading-[1.35] transition-colors',
++          isActive
++            ? 'border-primary/30 bg-primary/10 text-foreground'
++            : 'border-border/65 bg-muted/55 text-foreground/90 hover:border-border hover:bg-accent/70',
++          opening && 'cursor-wait opacity-70'
++        )}
++        data-file-preview-target={target}
++        disabled={opening}
++        onClick={() => void togglePreview()}
++        title={target}
++        type="button"
++      >
++        {opening ? <Loader2 className="size-3 shrink-0 animate-spin" /> : <FileText className="size-3 shrink-0" />}
++        <span className="truncate">{label || name}</span>
++      </button>
++    )
++  }
++
+   return (
+     <div className="flex w-full max-w-160 items-center gap-2 rounded-lg border border-border/55 bg-card/55 px-2.5 py-1.5 text-sm">
+       <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted/55 text-muted-foreground/85">
+diff --git a/apps/desktop/src/lib/local-preview.ts b/apps/desktop/src/lib/local-preview.ts
+index 58fd20e..94bec96 100644
+--- a/apps/desktop/src/lib/local-preview.ts
++++ b/apps/desktop/src/lib/local-preview.ts
+@@ -133,12 +133,25 @@ export async function normalizeOrLocalPreviewTarget(
+   rawTarget: string,
+   cwd?: string | null
+ ): Promise<PreviewTarget | null> {
++  const normalizePreviewTarget = window.hermesDesktop?.normalizePreviewTarget
++
++  if (!normalizePreviewTarget) {
++    return enrichPreviewTarget(localPreviewTarget(rawTarget, cwd))
++  }
++
+   try {
+-    const normalized = await window.hermesDesktop?.normalizePreviewTarget?.(rawTarget, cwd || undefined)
++    const normalized = await normalizePreviewTarget(rawTarget, cwd || undefined)
+ 
+     if (normalized) {
+       return enrichPreviewTarget(normalized)
+     }
++
++    // In local mode, null means Electron checked the target and it either does
++    // not exist, is not a regular readable file, or failed a hardening rule.
++    // Do not manufacture a renderer-only target that bypasses that decision.
++    if (!isDesktopFsRemoteMode()) {
++      return null
++    }
+   } catch {
+     // Running Electron may still have the old HTML-only preview IPC. Fall
+     // through to renderer-side local classification so text/images still open.
+diff --git a/apps/desktop/src/lib/preview-targets.ts b/apps/desktop/src/lib/preview-targets.ts
+index bc7108a..9deff16 100644
+--- a/apps/desktop/src/lib/preview-targets.ts
++++ b/apps/desktop/src/lib/preview-targets.ts
+@@ -1,5 +1,186 @@
+ const PREVIEW_MARKDOWN_RE = /\[Preview:[^\]]+\]\((?<href>#preview[:/][^)]+)\)/gi
+ 
++// Keep this deliberately file-oriented. Inline code is also used for commands,
++// package names, model IDs, and scientific notation, so treating every dotted
++// token as a file creates a noisy chat surface. Explicit paths (./, /, ~/,
++// drive letters, or a directory segment) may use any extension; bare names are
++// limited to formats Hermes can reasonably preview or hand off to a future
++// domain renderer.
++const BARE_FILE_EXTENSIONS = new Set([
++  'avi',
++  'bam',
++  'bed',
++  'bmp',
++  'c',
++  'cif',
++  'conf',
++  'cpp',
++  'css',
++  'csv',
++  'dicom',
++  'dcm',
++  'doc',
++  'docx',
++  'fasta',
++  'fastq',
++  'fa',
++  'fq',
++  'gif',
++  'go',
++  'graphql',
++  'h',
++  'h5',
++  'h5ad',
++  'hpp',
++  'htm',
++  'html',
++  'ipynb',
++  'java',
++  'jpeg',
++  'jpg',
++  'js',
++  'json',
++  'jsx',
++  'kotlin',
++  'log',
++  'lua',
++  'm4a',
++  'md',
++  'mdx',
++  'mjs',
++  'mkv',
++  'mmcif',
++  'mov',
++  'mp3',
++  'mp4',
++  'npy',
++  'npz',
++  'ogg',
++  'opus',
++  'parquet',
++  'pdb',
++  'pdf',
++  'png',
++  'py',
++  'r',
++  'rb',
++  'rs',
++  'sam',
++  'sdf',
++  'sh',
++  'sql',
++  'svg',
++  'tar',
++  'tif',
++  'tiff',
++  'toml',
++  'ts',
++  'tsv',
++  'tsx',
++  'txt',
++  'vcf',
++  'wav',
++  'webm',
++  'webp',
++  'xls',
++  'xlsx',
++  'xml',
++  'yaml',
++  'yml',
++  'zip',
++  'zsh'
++])
++
++const BARE_FILE_NAMES = new Set([
++  'dockerfile',
++  'license',
++  'makefile',
++  'procfile',
++  'readme'
++])
++
++function decodeLocalTarget(value: string): string {
++  try {
++    return decodeURIComponent(value)
++  } catch {
++    return value
++  }
++}
++
++function trimFileLocationSuffix(value: string): string {
++  // Markdown/code references commonly carry editor locations. The preview
++  // pane currently opens the file (not a particular line), so strip only
++  // unambiguous suffixes and leave legitimate colons/hash characters alone.
++  return value.replace(/#L\d+(?:C\d+)?$/i, '').replace(/:\d+(?::\d+)?$/, '')
++}
++
++function cleanLocalFileTarget(value: string): string {
++  const trimmed = value.trim().replace(/^<|>$/g, '')
++  const decoded = decodeLocalTarget(trimmed)
++
++  return trimFileLocationSuffix(decoded)
++}
++
++function hasUnsupportedScheme(value: string): boolean {
++  return /^[a-z][a-z\d+.-]*:/i.test(value) && !/^file:/i.test(value) && !/^[a-z]:[\\/]/i.test(value)
++}
++
++/**
++ * Returns a conservative local-file target for ordinary Markdown links and
++ * exact inline-code paths. Existence and sensitivity are intentionally not
++ * decided here: Electron's normalizePreviewTarget IPC remains the authority.
++ */
++export function localFileTargetFromText(value?: string | null): string | null {
++  if (!value) {
++    return null
++  }
++
++  const target = cleanLocalFileTarget(value)
++
++  if (
++    !target ||
++    target.includes('\n') ||
++    target.includes('\r') ||
++    target.endsWith('/') ||
++    target.endsWith('\\') ||
++    /^https?:\/\//i.test(target) ||
++    hasUnsupportedScheme(target)
++  ) {
++    return null
++  }
++
++  const explicitPath =
++    /^file:\/\//i.test(target) ||
++    /^(?:\/|~[\\/]|\.{1,2}[\\/]|[a-z]:[\\/]|\\\\)/i.test(target) ||
++    /[\\/]/.test(target)
++
++  if (explicitPath) {
++    return target
++  }
++
++  // A bare inline value with spaces is much more likely to be a command or a
++  // sentence fragment than a file. Markdown links with spaces normally arrive
++  // URL-encoded and are still handled when they include a directory segment.
++  if (/\s/.test(target)) {
++    return null
++  }
++
++  const lower = target.toLowerCase()
++  const basename = lower.split(/[\\/]/).pop() || lower
++  const extensionIndex = basename.lastIndexOf('.')
++  const extension = extensionIndex >= 0 ? basename.slice(extensionIndex + 1) : ''
++
++  return BARE_FILE_NAMES.has(basename) || BARE_FILE_EXTENSIONS.has(extension) ? target : null
++}
++
++export function localFileTargetFromMarkdownHref(href?: string): string | null {
++  if (!href || href.startsWith('#preview:') || href.startsWith('#preview/')) {
++    return null
++  }
++
++  return localFileTargetFromText(href)
++}
++
+ export function stripPreviewTargets(text: string): string {
+   return text
+     .replace(PREVIEW_MARKDOWN_RE, '')
+diff --git a/apps/desktop/src/styles.css b/apps/desktop/src/styles.css
+index 86a87db..e9179ed 100644
+--- a/apps/desktop/src/styles.css
++++ b/apps/desktop/src/styles.css
+@@ -21,6 +21,750 @@
+   }
+ }
+ 
++/* ── Biomedical Research skin geometry ─────────────────────────────────────
++   Marketplace themes can replace colors, but a product skin also needs type,
++   density, radius, and message geometry. Keep those changes behind the theme
++   data attribute so every existing Hermes skin remains byte-for-byte visual. */
++:root[data-hermes-theme='biomedical'] {
++  --radius-scalar: 1;
++  --conversation-text-font-size: 0.875rem;
++  --conversation-tool-font-size: 0.75rem;
++  --conversation-caption-font-size: 0.75rem;
++  --conversation-line-height: 1.375rem;
++  --message-text-indent: 0;
++  --paragraph-gap: 0.75rem;
++  --composer-width: 48rem;
++  --composer-surface-pad-x: 0.75rem;
++  --composer-surface-pad-y: 0.625rem;
++  --composer-input-min-height: 2.75rem;
++  --composer-fallback-height: 6.25rem;
++  --composer-row-gap: 0.375rem;
++  --sidebar-width: 16.5rem;
++  --sidebar-content-inline-padding: 0.75rem;
++
++  /* Codex-like light surfaces: gray-50 underlay, white content surface. */
++  --ui-bg-chrome: #f9f9f9;
++  --ui-bg-sidebar: #f9f9f9;
++  --ui-bg-editor: #ffffff;
++  --ui-bg-elevated: #ffffff;
++  --ui-bg-input: #ffffff;
++  --ui-chat-bubble-background: #f3f3f3;
++  --ui-chat-bubble-opaque-background: #f3f3f3;
++  --theme-row-hover-accent-mix: 0%;
++  --theme-row-active-accent-mix: 0%;
++  --theme-control-hover-accent-mix: 0%;
++  --theme-control-active-accent-mix: 0%;
++  --ui-row-hover-background: color-mix(in srgb, #1a1c1f 5%, transparent);
++  --ui-row-active-background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  --ui-control-hover-background: color-mix(in srgb, #1a1c1f 5%, transparent);
++  --ui-control-active-background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  --ui-green: #2f8c82;
++  --ui-cyan: #2a7195;
++  --ui-selection-background: color-mix(in srgb, #41c4bc 32%, transparent);
++  --shadow-nous:
++    0 0 0 0.0625rem color-mix(in srgb, #1a1c1f 5%, transparent),
++    0 0.25rem 0.875rem color-mix(in srgb, #000000 8%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] {
++  /* Codex-like dark surfaces: black underlay, gray-900 content surface. */
++  --ui-bg-chrome: #000000;
++  --ui-bg-sidebar: #000000;
++  --ui-bg-editor: #181818;
++  --ui-bg-elevated: #212121;
++  --ui-bg-input: #212121;
++  --ui-chat-bubble-background: #212121;
++  --ui-chat-bubble-opaque-background: #212121;
++  --ui-row-hover-background: color-mix(in srgb, #ffffff 8%, transparent);
++  --ui-row-active-background: color-mix(in srgb, #ffffff 11%, transparent);
++  --ui-control-hover-background: color-mix(in srgb, #ffffff 8%, transparent);
++  --ui-control-active-background: color-mix(in srgb, #ffffff 11%, transparent);
++  --ui-green: #5bc8bf;
++  --ui-cyan: #72b9d4;
++  --ui-selection-background: color-mix(in srgb, #41c4bc 34%, transparent);
++  --shadow-nous:
++    0 0 0 0.0625rem color-mix(in srgb, #ffffff 8%, transparent),
++    0 0.375rem 1.25rem color-mix(in srgb, #000000 38%, transparent);
++}
++
++/* Keep the conversation plane quiet: no stock branded backdrop artwork. */
++:root[data-hermes-theme='biomedical'] [data-slot='app-backdrop'] {
++  display: none;
++}
++
++/* Product lockup: the stock sidebar is still structurally Hermes, but the
++   research edition announces itself before navigation starts. */
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-brand'] {
++  display: grid;
++  grid-template-columns: 2rem minmax(0, 1fr) auto;
++  align-items: center;
++  gap: 0.625rem;
++  margin: 0 0 0.75rem;
++  padding: 0.625rem;
++  border: 1px solid color-mix(in srgb, #2a7195 18%, var(--dt-border));
++  border-radius: 0.75rem;
++  background:
++    linear-gradient(135deg, color-mix(in srgb, #2a7195 8%, var(--dt-card)), color-mix(in srgb, #41c4bc 5%, var(--dt-card)));
++  box-shadow: inset 0 1px color-mix(in srgb, #ffffff 70%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-brand'] {
++  border-color: color-mix(in srgb, #5bc8bf 22%, var(--dt-border));
++  background: linear-gradient(135deg, color-mix(in srgb, #2a7195 17%, #181818), color-mix(in srgb, #41c4bc 8%, #181818));
++  box-shadow: inset 0 1px color-mix(in srgb, #ffffff 8%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-mark'] {
++  display: grid;
++  width: 2rem;
++  height: 2rem;
++  place-items: center;
++  border-radius: 0.625rem;
++  color: #ffffff;
++  background: linear-gradient(145deg, #2a7195, #41a9a4);
++  box-shadow: 0 0.25rem 0.75rem color-mix(in srgb, #2a7195 20%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-mark'] svg,
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-mark'] svg {
++  width: 1.125rem;
++  height: 1.125rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] {
++  display: flex;
++  min-width: 0;
++  flex-direction: column;
++  gap: 0.1875rem;
++  text-align: left;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] strong {
++  overflow: hidden;
++  color: var(--ui-text-primary);
++  font-size: 0.75rem;
++  font-weight: 650;
++  line-height: 1;
++  letter-spacing: -0.01em;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-name'] small {
++  overflow: hidden;
++  color: var(--ui-text-tertiary);
++  font-size: 0.5625rem;
++  font-weight: 600;
++  line-height: 1;
++  letter-spacing: 0.075em;
++  text-overflow: ellipsis;
++  text-transform: uppercase;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-sidebar-status'] {
++  width: 0.4375rem;
++  height: 0.4375rem;
++  border: 2px solid color-mix(in srgb, #ffffff 80%, transparent);
++  border-radius: 9999px;
++  background: #41a99f;
++  box-shadow: 0 0 0 0.1875rem color-mix(in srgb, #41c4bc 14%, transparent);
++}
++
++/* The empty workspace is a useful research launcher, not only a greeting. */
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro'] > div {
++  max-width: 48rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-wordmark'] {
++  display: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro'] {
++  position: relative;
++  isolation: isolate;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro']::before {
++  position: absolute;
++  z-index: -1;
++  inset: -4rem -7rem;
++  background:
++    radial-gradient(circle at 50% 28%, color-mix(in srgb, #41c4bc 9%, transparent), transparent 34%),
++    linear-gradient(color-mix(in srgb, #2a7195 4%, transparent) 1px, transparent 1px),
++    linear-gradient(90deg, color-mix(in srgb, #2a7195 4%, transparent) 1px, transparent 1px);
++  background-size: auto, 2rem 2rem, 2rem 2rem;
++  content: '';
++  mask-image: radial-gradient(ellipse at center, #000 0%, transparent 72%);
++  pointer-events: none;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='aui_intro']::before {
++  background:
++    radial-gradient(circle at 50% 28%, color-mix(in srgb, #41c4bc 14%, transparent), transparent 34%),
++    linear-gradient(color-mix(in srgb, #72b9d4 6%, transparent) 1px, transparent 1px),
++    linear-gradient(90deg, color-mix(in srgb, #72b9d4 6%, transparent) 1px, transparent 1px);
++  background-size: auto, 2rem 2rem, 2rem 2rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-lockup'] {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.5rem;
++  margin-bottom: 1rem;
++  color: var(--ui-text-primary);
++  font-size: 0.6875rem;
++  font-weight: 650;
++  letter-spacing: 0.01em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-mark'] {
++  display: grid;
++  width: 1.75rem;
++  height: 1.75rem;
++  place-items: center;
++  border-radius: 0.5625rem;
++  color: #ffffff;
++  background: linear-gradient(145deg, #2a7195, #41b5ad);
++  box-shadow: 0 0.25rem 0.875rem color-mix(in srgb, #2a7195 20%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-edition'] {
++  padding: 0.25rem 0.4375rem;
++  border: 1px solid color-mix(in srgb, #2a7195 18%, var(--dt-border));
++  border-radius: 9999px;
++  color: #2a7195;
++  background: color-mix(in srgb, #2a7195 5%, var(--dt-card));
++  font-size: 0.5625rem;
++  font-weight: 700;
++  letter-spacing: 0.075em;
++  text-transform: uppercase;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-intro-edition'] {
++  color: #72cfc7;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-headline'] {
++  display: block;
++  margin-bottom: 0.75rem;
++  font-family: var(--dt-font-sans);
++  font-size: clamp(1.75rem, 3vw, 2.5rem);
++  font-weight: 620;
++  line-height: 1.05;
++  letter-spacing: -0.045em;
++  color: var(--ui-text-primary);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-headline']::before {
++  content: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='aui_intro-body'] {
++  max-width: 38rem;
++  margin-inline: auto;
++  color: var(--ui-text-secondary);
++  font-size: 0.8125rem;
++  line-height: 1.45;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-research-launcher'] {
++  margin-top: 1.5rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow'] {
++  display: grid;
++  width: min(100%, 41rem);
++  grid-template-columns:
++    max-content minmax(1.25rem, 1fr)
++    max-content minmax(1.25rem, 1fr)
++    max-content minmax(1.25rem, 1fr)
++    max-content;
++  align-items: center;
++  gap: 0.375rem;
++  margin: 0 auto 1.5rem;
++  color: var(--ui-text-tertiary);
++  font-size: 0.625rem;
++  font-weight: 620;
++  letter-spacing: 0.025em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] {
++  display: grid;
++  height: 1.5rem;
++  grid-template-columns: 1.5rem auto;
++  align-items: center;
++  gap: 0.375rem;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] .codicon {
++  display: grid;
++  width: 1.5rem;
++  height: 1.5rem;
++  place-items: center;
++  color: #2f8c82;
++  font-size: 0.75rem;
++  line-height: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-step'] b {
++  font: inherit;
++  line-height: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow-connector'] {
++  width: 100%;
++  height: 1px;
++  align-self: center;
++  background: linear-gradient(90deg, color-mix(in srgb, #2a7195 12%, transparent), color-mix(in srgb, #41c4bc 40%, transparent));
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-heading'] {
++  display: flex;
++  align-items: baseline;
++  justify-content: space-between;
++  gap: 1rem;
++  margin-bottom: 0.625rem;
++  padding-inline: 0.125rem;
++  text-align: left;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-heading'] span:first-child {
++  color: var(--ui-text-primary);
++  font-size: 0.6875rem;
++  font-weight: 650;
++  letter-spacing: 0.015em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-heading'] span:last-child {
++  color: var(--ui-text-tertiary);
++  font-size: 0.625rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starters'] {
++  display: grid;
++  grid-template-columns: repeat(2, minmax(0, 1fr));
++  gap: 0.5rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter'] {
++  display: grid;
++  min-width: 0;
++  grid-template-columns: 2.125rem minmax(0, 1fr) auto;
++  align-items: center;
++  gap: 0.625rem;
++  min-height: 4.125rem;
++  padding: 0.625rem 0.75rem;
++  border: 1px solid color-mix(in srgb, var(--dt-foreground) 9%, transparent);
++  border-radius: 0.75rem;
++  color: inherit;
++  background: color-mix(in srgb, var(--dt-card) 95%, transparent);
++  box-shadow: 0 1px 0 color-mix(in srgb, #ffffff 75%, transparent);
++  cursor: pointer;
++  text-align: left;
++  transition: border-color 140ms ease, box-shadow 140ms ease, transform 140ms ease, background 140ms ease;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter']:hover,
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter']:focus-visible {
++  border-color: color-mix(in srgb, #2a7195 34%, var(--dt-border));
++  background: color-mix(in srgb, #2a7195 4%, var(--dt-card));
++  box-shadow: 0 0.375rem 1.25rem color-mix(in srgb, #2a7195 10%, transparent);
++  outline: none;
++  transform: translateY(-1px);
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-starter'] {
++  border-color: color-mix(in srgb, #ffffff 10%, transparent);
++  background: color-mix(in srgb, #212121 94%, transparent);
++  box-shadow: inset 0 1px color-mix(in srgb, #ffffff 5%, transparent);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-icon'] {
++  display: grid;
++  width: 2.125rem;
++  height: 2.125rem;
++  place-items: center;
++  border-radius: 0.625rem;
++  color: #2a7195;
++  background: color-mix(in srgb, #2a7195 9%, var(--dt-card));
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-icon'] {
++  color: #68c7bf;
++  background: color-mix(in srgb, #41c4bc 12%, #212121);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-copy'] {
++  display: flex;
++  min-width: 0;
++  flex-direction: column;
++  gap: 0.3125rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-copy'] strong {
++  overflow: hidden;
++  color: var(--ui-text-primary);
++  font-size: 0.75rem;
++  font-weight: 630;
++  letter-spacing: -0.005em;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-copy'] small {
++  overflow: hidden;
++  color: var(--ui-text-tertiary);
++  font-size: 0.625rem;
++  line-height: 1.2;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-arrow'] {
++  color: var(--ui-text-quaternary);
++  transition: color 140ms ease, transform 140ms ease;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter']:hover [data-slot='biomedical-starter-arrow'] {
++  color: #2a7195;
++  transform: translateX(2px);
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-trust-row'] {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  gap: 1rem;
++  margin-top: 0.875rem;
++  color: var(--ui-text-quaternary);
++  font-size: 0.5625rem;
++  font-weight: 600;
++  letter-spacing: 0.035em;
++  text-transform: uppercase;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-trust-row'] span {
++  display: inline-flex;
++  align-items: center;
++  gap: 0.3125rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='biomedical-trust-row'] i {
++  width: 0.3125rem;
++  height: 0.3125rem;
++  border-radius: 9999px;
++  background: #41a99f;
++}
++
++/* Codex transcripts read as a centered document with a compact human bubble,
++   instead of a stack of full-width cards. */
++:root[data-hermes-theme='biomedical'] [data-slot='aui_thread-content'] {
++  padding-inline: 2rem;
++}
++
++:root[data-hermes-theme='biomedical'] .composer-human-message {
++  width: fit-content;
++  max-width: min(82%, 42rem);
++  margin-left: auto;
++  padding: 0.625rem 0.875rem;
++  border-color: var(--dt-user-bubble-border);
++  border-radius: 1.25rem;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical'] .checkpoint-container {
++  align-self: flex-end;
++}
++
++/* Opaque, softly elevated input surface; translucency is reserved for menus. */
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root'] {
++  --composer-fill: color-mix(in srgb, var(--dt-card) 97%, transparent);
++  border-radius: 1.25rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-surface'] {
++  border-color: color-mix(in srgb, var(--dt-foreground) 11%, transparent) !important;
++  box-shadow:
++    0 0.0625rem 0.125rem color-mix(in srgb, #000000 5%, transparent),
++    0 0.375rem 1.5rem color-mix(in srgb, #000000 7%, transparent);
++}
++
++/* Codex-style composer: a generous writing row over a quiet control row.
++   Stable data slots keep the theme override independent of Tailwind's
++   generated class names and leave every other Hermes skin unchanged. */
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-fade'] {
++  min-height: 5.75rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-layout'] {
++  display: grid;
++  grid-template-columns: auto minmax(0, 1fr) auto !important;
++  grid-template-areas:
++    'input input input'
++    'menu . controls' !important;
++  align-items: center !important;
++  column-gap: 0.5rem !important;
++  row-gap: 0.375rem !important;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-leading'] {
++  grid-area: menu;
++  align-self: center;
++  transform: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-input-area'] {
++  grid-area: input;
++  width: 100%;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-actions'] {
++  grid-area: controls;
++  min-height: 2rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='composer-root']:not([data-popped-out]) [data-slot='composer-rich-input'] {
++  width: 100%;
++  min-height: 2.75rem;
++  padding: 0.25rem 0.25rem 0.375rem;
++  font-size: 0.875rem;
++  line-height: 1.45;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='composer-surface'] {
++  border-color: color-mix(in srgb, #ffffff 12%, transparent) !important;
++  box-shadow:
++    0 0.0625rem 0.125rem color-mix(in srgb, #000000 25%, transparent),
++    0 0.5rem 1.75rem color-mix(in srgb, #000000 32%, transparent);
++}
++
++/* Slightly roomier navigation rows match Codex's 32px rhythm. */
++:root[data-hermes-theme='biomedical'] [data-sidebar='menu-button'] {
++  min-height: 2rem;
++}
++
++/* Settings adopts the same calm hierarchy as Codex: a clearly tinted rail,
++   a narrow readable content column, and soft module surfaces instead of one
++   undifferentiated white sheet. Slots keep this skin isolated from stock
++   Hermes themes and resilient to class-name churn in the shared overlay. */
++:root[data-hermes-theme='biomedical'] .settings-overlay {
++  border-color: color-mix(in srgb, #1a1c1f 10%, transparent);
++  border-radius: 1rem;
++  background: #fbfbfb;
++  box-shadow:
++    0 1.5rem 4.5rem color-mix(in srgb, #000000 16%, transparent),
++    0 0 0 0.0625rem color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout {
++  grid-template-columns: 14.25rem minmax(0, 1fr);
++  background: #fbfbfb;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout > aside {
++  gap: 0.1875rem;
++  border-right: 1px solid color-mix(in srgb, #1a1c1f 7%, transparent);
++  background: #f1f2f2;
++  padding-inline: 0.75rem;
++}
++
++:root[data-hermes-theme='biomedical'] .settings-split-layout [data-slot='overlay-nav-item'] {
++  height: 1.875rem;
++  border: 0;
++  border-radius: 0.5rem;
++  padding-inline: 0.625rem;
++  color: color-mix(in srgb, var(--dt-foreground) 62%, transparent);
++}
++
++:root[data-hermes-theme='biomedical']
++  .settings-split-layout
++  [data-slot='overlay-nav-item'][data-active='true'] {
++  background: color-mix(in srgb, #1a1c1f 7%, transparent);
++  color: var(--dt-foreground);
++  font-weight: 560;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical']
++  .settings-split-layout
++  [data-slot='overlay-nav-item'][data-active='true']
++  svg {
++  color: #2a7195;
++}
++
++:root[data-hermes-theme='biomedical']
++  .settings-split-layout
++  [data-slot='overlay-nav-item'][data-active='false']:hover {
++  background: color-mix(in srgb, #1a1c1f 4.5%, transparent);
++  color: var(--dt-foreground);
++}
++
++:root[data-hermes-theme='biomedical'] .settings-main {
++  max-width: none;
++  background: #fbfbfb;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] {
++  width: min(100%, 48rem);
++  margin: 0 auto;
++  padding: 0 2rem 0.875rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] h1 {
++  color: var(--dt-foreground);
++  font-size: 0.9375rem;
++  font-weight: 650;
++  letter-spacing: -0.0125em;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-body'] {
++  display: flex;
++  min-height: 0;
++  flex: 1;
++  flex-direction: column;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-page-body'] > [data-slot='settings-content'] {
++  height: 100%;
++  flex: 1;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content-scroll'] {
++  width: min(100%, 48rem);
++  margin-inline: auto;
++  padding-right: 2rem;
++  padding-left: 2rem;
++}
++
++/* Most legacy panels already print their own first heading. The settings
++   shell now owns that page title, so suppress only that first duplicate while
++   leaving real section labels (Updates, Auxiliary models, etc.) intact. */
++:root[data-hermes-theme='biomedical']
++  [data-slot='settings-content-scroll']
++  > [data-slot='settings-section-heading']:first-child,
++:root[data-hermes-theme='biomedical']
++  [data-slot='settings-content-scroll']
++  > div:first-child
++  > [data-slot='settings-section-heading']:first-child {
++  display: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] {
++  border: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0.875rem;
++  background: #f1f2f2;
++  padding: 0.875rem 1rem;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-section-heading'] {
++  margin-bottom: 0.375rem;
++  padding-top: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-row'] {
++  margin-bottom: 0.5rem;
++  overflow: hidden;
++  border: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0.75rem;
++  background: #f1f2f2;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 82%, transparent) inset;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-row'] > div {
++  padding-inline: 0.875rem;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] {
++  margin-bottom: 0;
++  border: 0;
++  border-top: 1px solid color-mix(in srgb, #1a1c1f 5.5%, transparent);
++  border-radius: 0;
++  background: transparent;
++  box-shadow: none;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row']:first-child {
++  border-top: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] > div {
++  padding-inline: 0;
++}
++
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] input,
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] textarea,
++:root[data-hermes-theme='biomedical'] [data-slot='settings-content'] [role='combobox'] {
++  background: color-mix(in srgb, #ffffff 88%, transparent);
++}
++
++:root.dark[data-hermes-theme='biomedical'] .settings-overlay,
++:root.dark[data-hermes-theme='biomedical'] .settings-split-layout,
++:root.dark[data-hermes-theme='biomedical'] .settings-main {
++  background: #171717;
++}
++
++:root.dark[data-hermes-theme='biomedical'] .settings-split-layout > aside {
++  border-right-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: #202020;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-module'],
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-row'] {
++  border-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: #222222;
++  box-shadow: 0 0.0625rem 0 color-mix(in srgb, #ffffff 4%, transparent) inset;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-module'] [data-slot='settings-row'] {
++  border-top-color: color-mix(in srgb, #ffffff 7%, transparent);
++  background: transparent;
++}
++
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] input,
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] textarea,
++:root.dark[data-hermes-theme='biomedical'] [data-slot='settings-content'] [role='combobox'] {
++  background: color-mix(in srgb, #ffffff 4%, #222222);
++}
++
++@media (max-width: 48rem) {
++  :root[data-hermes-theme='biomedical'] .settings-split-layout {
++    grid-template-columns: 1fr;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='settings-page-header'] {
++    padding: 0 1.25rem 0.75rem;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='settings-content-scroll'] {
++    padding-right: 1.25rem;
++    padding-left: 1.25rem;
++  }
++}
++
++@media (max-width: 900px), (max-height: 720px) {
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-workflow'],
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-trust-row'] {
++    display: none;
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-research-launcher'] {
++    margin-top: 1rem;
++  }
++}
++
++@media (max-width: 700px) {
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-starters'] {
++    grid-template-columns: minmax(0, 1fr);
++  }
++
++  :root[data-hermes-theme='biomedical'] [data-slot='biomedical-starter-heading'] span:last-child {
++    display: none;
++  }
++}
++
+ /* Sidebar sections: tall viewports give each its own scroller; compact ones
+    (this variant) flatten everything into one shared scroll. See ChatSidebar. */
+ @custom-variant compact (@media (max-height: 768px));
+diff --git a/apps/desktop/src/themes/presets.ts b/apps/desktop/src/themes/presets.ts
+index 9cfb880..d3e6bed 100644
+--- a/apps/desktop/src/themes/presets.ts
++++ b/apps/desktop/src/themes/presets.ts
+@@ -277,16 +277,83 @@ export const slateTheme: DesktopTheme = {
+   }
+ }
+ 
++/**
++ * Biomedical Research — a Codex-like neutral workspace with restrained
++ * scientific blue/teal signals inspired by Biomni. Geometry refinements that
++ * cannot live in a color palette are scoped to this theme in styles.css.
++ */
++export const biomedicalTheme: DesktopTheme = {
++  name: 'biomedical',
++  label: 'Biomedical Research',
++  description: 'Codex-inspired workspace for scientific discovery',
++  colors: {
++    background: '#F9F9F9',
++    foreground: '#1A1C1F',
++    card: '#FFFFFF',
++    cardForeground: '#1A1C1F',
++    muted: '#F3F3F3',
++    mutedForeground: '#6F6F6F',
++    popover: '#FFFFFF',
++    popoverForeground: '#1A1C1F',
++    primary: '#1A1C1F',
++    primaryForeground: '#FFFFFF',
++    secondary: '#F3F3F3',
++    secondaryForeground: '#414141',
++    accent: '#EDEDED',
++    accentForeground: '#1A1C1F',
++    border: 'color-mix(in srgb, #1A1C1F 8%, transparent)',
++    input: 'color-mix(in srgb, #1A1C1F 12%, transparent)',
++    ring: '#2A7195',
++    midground: '#2A7195',
++    composerRing: '#5D5D5D',
++    destructive: '#D13B3B',
++    destructiveForeground: '#FFFFFF',
++    sidebarBackground: '#F9F9F9',
++    sidebarBorder: 'color-mix(in srgb, #1A1C1F 8%, transparent)',
++    userBubble: '#F3F3F3',
++    userBubbleBorder: 'color-mix(in srgb, #1A1C1F 5%, transparent)'
++  },
++  darkColors: {
++    background: '#000000',
++    foreground: '#FFFFFF',
++    card: '#181818',
++    cardForeground: '#FFFFFF',
++    muted: '#303030',
++    mutedForeground: '#AFAFAF',
++    popover: '#212121',
++    popoverForeground: '#FFFFFF',
++    primary: '#FFFFFF',
++    primaryForeground: '#0D0D0D',
++    secondary: '#303030',
++    secondaryForeground: '#EDEDED',
++    accent: '#212121',
++    accentForeground: '#FFFFFF',
++    border: 'color-mix(in srgb, #FFFFFF 8%, transparent)',
++    input: 'color-mix(in srgb, #FFFFFF 16%, transparent)',
++    ring: '#5BC8BF',
++    midground: '#5BC8BF',
++    composerRing: '#AFAFAF',
++    destructive: '#E05252',
++    destructiveForeground: '#FFFFFF',
++    sidebarBackground: '#000000',
++    sidebarBorder: 'color-mix(in srgb, #FFFFFF 8%, transparent)',
++    userBubble: '#212121',
++    userBubbleBorder: 'color-mix(in srgb, #FFFFFF 5%, transparent)'
++  },
++  typography: DEFAULT_TYPOGRAPHY
++}
++
+ export const BUILTIN_THEMES: Record<string, DesktopTheme> = {
+   nous: nousTheme,
+   midnight: midnightTheme,
+   ember: emberTheme,
+   mono: monoTheme,
+   cyberpunk: cyberpunkTheme,
+-  slate: slateTheme
++  slate: slateTheme,
++  biomedical: biomedicalTheme
+ }
+ 
+ export const BUILTIN_THEME_LIST = Object.values(BUILTIN_THEMES)
+ 
+ /** Skin used when nothing is persisted or the persisted name is retired. */
+-export const DEFAULT_SKIN_NAME = 'nous'
++export const DEFAULT_SKIN_NAME = 'biomedical'
