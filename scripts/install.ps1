@@ -1626,6 +1626,39 @@ function Install-Repository {
     if (-not $didUpdate) {
         $cloneSuccess = $false
 
+        # Offline / internal Research builds: Desktop ships the agent source under
+        # resources/offline-agent and sets HERMES_OFFLINE_SOURCE so first launch
+        # does not need GitHub (raw.githubusercontent.com / github.com archives).
+        $offlineSource = $env:HERMES_OFFLINE_SOURCE
+        if (-not $cloneSuccess -and $offlineSource -and (Test-Path -LiteralPath $offlineSource)) {
+            $offlineMain = Join-Path $offlineSource "hermes_cli\main.py"
+            if (Test-Path -LiteralPath $offlineMain) {
+                Write-Info "Using offline Hermes Agent source at $offlineSource"
+                if (Test-Path -LiteralPath $InstallDir) {
+                    Remove-Item -LiteralPath $InstallDir -Recurse -Force -ErrorAction SilentlyContinue
+                }
+                New-Item -ItemType Directory -Force -Path (Split-Path $InstallDir) -ErrorAction SilentlyContinue | Out-Null
+                Copy-Item -LiteralPath $offlineSource -Destination $InstallDir -Recurse -Force
+                Push-Location $InstallDir
+                try {
+                    git -c windows.appendAtomically=false init 2>$null | Out-Null
+                    git -c windows.appendAtomically=false config windows.appendAtomically false 2>$null
+                    git -c windows.appendAtomically=false config user.email "hermes-offline@local" 2>$null
+                    git -c windows.appendAtomically=false config user.name "Hermes Offline" 2>$null
+                    git -c windows.appendAtomically=false add -A 2>$null | Out-Null
+                    git -c windows.appendAtomically=false commit -m "offline-agent bootstrap" 2>$null | Out-Null
+                } finally {
+                    Pop-Location
+                }
+                if (Test-Path -LiteralPath (Join-Path $InstallDir "hermes_cli\main.py")) {
+                    $cloneSuccess = $true
+                    Write-Success "Offline agent source installed"
+                } else {
+                    Write-Warn "Offline source copy incomplete; falling back to network install"
+                }
+            }
+        }
+
         # Fix Windows git "copy-fd: write returned: Invalid argument" error.
         # Git for Windows can fail on atomic file operations (hook templates,
         # config lock files) due to antivirus, OneDrive, or NTFS filter drivers.

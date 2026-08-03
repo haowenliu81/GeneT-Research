@@ -187,6 +187,40 @@ function resolveLocalInstallScript(sourceRepoRoot) {
   }
 }
 
+/** Packaged Research builds ship install.ps1/sh under resources/bootstrap. */
+function resolveBundledInstallScript(resourcesPath) {
+  if (!resourcesPath) {
+    return null
+  }
+
+  const candidate = path.join(resourcesPath, 'bootstrap', installScriptName())
+
+  try {
+    fs.accessSync(candidate, fs.constants.R_OK)
+
+    return candidate
+  } catch {
+    return null
+  }
+}
+
+function resolveOfflineAgentRoot(resourcesPath) {
+  if (!resourcesPath) {
+    return null
+  }
+
+  const candidate = path.join(resourcesPath, 'offline-agent')
+  const marker = path.join(candidate, 'hermes_cli', 'main.py')
+
+  try {
+    fs.accessSync(marker, fs.constants.R_OK)
+
+    return candidate
+  } catch {
+    return null
+  }
+}
+
 function bootstrapCacheDir(hermesHome) {
   return path.join(hermesHome, 'bootstrap-cache')
 }
@@ -318,6 +352,7 @@ async function resolveInstallScript({
   installStamp,
   sourceRepoRoot,
   hermesHome,
+  resourcesPath,
   emit,
   _download = downloadInstallScript
 }) {
@@ -330,6 +365,16 @@ async function resolveInstallScript({
     emit({ type: 'log', line: `[bootstrap] using local ${installScriptName()} at ${localScript}` })
 
     return { path: localScript, source: 'local', kind: installScriptKind() }
+  }
+
+  // 1b. Packaged Research offline bootstrap: prefer the script shipped beside
+  //     the app so GitHub raw is not required to start install.ps1.
+  const bundledScript = resolveBundledInstallScript(resourcesPath)
+
+  if (bundledScript) {
+    emit({ type: 'log', line: `[bootstrap] using bundled ${installScriptName()} at ${bundledScript}` })
+
+    return { path: bundledScript, source: 'bundled', kind: installScriptKind() }
   }
 
   // 2. Packaged path: download from GitHub at the install stamp's ref.
@@ -456,7 +501,7 @@ function resolveWindowsPowerShell() {
   return 'powershell.exe'
 }
 
-function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, hermesHome }: any = {}) {
+function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, hermesHome, extraEnv }: any = {}) {
   return new Promise<any>((resolve, reject) => {
     const ps = process.platform === 'win32' ? resolveWindowsPowerShell() : 'pwsh'
     const fullArgs = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, ...args]
@@ -470,7 +515,8 @@ function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, herme
           ...process.env,
           // Pass HERMES_HOME through so install.ps1 respects the caller's
           // choice rather than re-computing the default.
-          HERMES_HOME: hermesHome || process.env.HERMES_HOME || ''
+          HERMES_HOME: hermesHome || process.env.HERMES_HOME || '',
+          ...(extraEnv || {})
         }
       })
     )
@@ -560,13 +606,14 @@ function spawnPowerShell(scriptPath, args, { emit, stageName, abortSignal, herme
   })
 }
 
-function spawnBash(scriptPath, args, { emit, stageName, abortSignal, hermesHome }: any = {}) {
+function spawnBash(scriptPath, args, { emit, stageName, abortSignal, hermesHome, extraEnv }: any = {}) {
   return new Promise<any>((resolve, reject) => {
     const child = spawn('bash', [scriptPath, ...args], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: {
         ...process.env,
-        HERMES_HOME: hermesHome || process.env.HERMES_HOME || ''
+        HERMES_HOME: hermesHome || process.env.HERMES_HOME || '',
+        ...(extraEnv || {})
       }
     })
 
@@ -690,7 +737,16 @@ function buildPosixPinArgs({ installStamp, activeRoot, hermesHome, pinCommit = t
   return args
 }
 
-async function fetchManifest({ scriptPath, installerKind, emit, hermesHome, activeRoot, installStamp, pinCommit }) {
+async function fetchManifest({
+  scriptPath,
+  installerKind,
+  emit,
+  hermesHome,
+  activeRoot,
+  installStamp,
+  pinCommit,
+  extraEnv
+}) {
   const isPosix = installerKind === 'posix'
 
   const args = isPosix
@@ -700,7 +756,8 @@ async function fetchManifest({ scriptPath, installerKind, emit, hermesHome, acti
   const result = await (isPosix ? spawnBash : spawnPowerShell)(scriptPath, args, {
     emit,
     stageName: '__manifest__',
-    hermesHome
+    hermesHome,
+    extraEnv
   })
 
   if (result.code !== 0) {
@@ -761,7 +818,8 @@ async function runStage({
   activeRoot,
   abortSignal,
   installStamp,
-  pinCommit
+  pinCommit,
+  extraEnv
 }) {
   const startedAt = Date.now()
   emit({ type: 'stage', name: stage.name, state: 'running' })
@@ -782,7 +840,8 @@ async function runStage({
     emit,
     stageName: stage.name,
     abortSignal,
-    hermesHome
+    hermesHome,
+    extraEnv
   })
 
   const durationMs = Date.now() - startedAt
@@ -865,6 +924,7 @@ async function runBootstrap(opts) {
     logRoot,
     onEvent,
     abortSignal,
+    resourcesPath,
     writeMarker // callback to write the bootstrap-complete marker; main.ts provides
   } = opts
 
@@ -915,7 +975,17 @@ async function runBootstrap(opts) {
 
   try {
     const existingCheckout = hasExistingGitCheckout(activeRoot)
-    const pinCommit = !existingCheckout
+    const offlineAgentRoot = resolveOfflineAgentRoot(resourcesPath)
+    const extraEnv = offlineAgentRoot ? { HERMES_OFFLINE_SOURCE: offlineAgentRoot } : undefined
+    // Offline copies are not GitHub SHAs; never ask install.ps1 to pin/fetch them.
+    const pinCommit = !existingCheckout && !offlineAgentRoot
+
+    if (offlineAgentRoot) {
+      emit({
+        type: 'log',
+        line: `[bootstrap] offline agent bundle detected at ${offlineAgentRoot}; skipping GitHub pin`
+      })
+    }
 
     if (existingCheckout && installStamp && installStamp.commit) {
       emit({
@@ -927,7 +997,13 @@ async function runBootstrap(opts) {
     }
 
     // 1. Resolve the platform installer.
-    const scriptInfo = await resolveInstallScript({ installStamp, sourceRepoRoot, hermesHome, emit })
+    const scriptInfo = await resolveInstallScript({
+      installStamp,
+      sourceRepoRoot,
+      hermesHome,
+      resourcesPath,
+      emit
+    })
     const installerKind = scriptInfo.kind || 'powershell'
 
     // 2. Fetch manifest
@@ -938,7 +1014,8 @@ async function runBootstrap(opts) {
       hermesHome,
       activeRoot,
       installStamp,
-      pinCommit
+      pinCommit,
+      extraEnv
     })
 
     emit({
@@ -967,7 +1044,8 @@ async function runBootstrap(opts) {
         activeRoot,
         abortSignal,
         installStamp,
-        pinCommit
+        pinCommit,
+        extraEnv
       })
 
       if (ev.state === 'failed') {
@@ -1032,6 +1110,8 @@ export {
   resolveCheckoutHead,
   resolveInstallScript,
   resolveLocalInstallScript,
+  resolveBundledInstallScript,
+  resolveOfflineAgentRoot,
   resolveMarkerPinnedCommit,
   runBootstrap
 }
