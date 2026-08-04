@@ -117,6 +117,7 @@ import { createLinkTitleWindow, guardLinkTitleSession, readLinkTitleWindowTitle 
 import { ensureMainWindow } from './main-window-lifecycle'
 import { serializeJsonBody, setJsonRequestHeaders } from './oauth-net-request'
 import { createKeepAwake } from './power-save'
+import { readPipelineUrl, writePipelineUrl } from './pipeline-env'
 import { decideProfileDeleteAction, profileNameFromDeleteRequest, resolveRouteProfile } from './profile-delete-routing'
 import { RemoteLivenessTracker, RemoteRevalidationCoordinator, revalidateRemoteConnection } from './remote-liveness'
 import {
@@ -641,7 +642,7 @@ const BOOT_FAKE_STEP_MS = (() => {
   return Math.max(120, raw)
 })()
 
-const APP_NAME = process.env.HERMES_DESKTOP_APP_NAME || app.getName() || 'Hermes Research'
+const APP_NAME = process.env.HERMES_DESKTOP_APP_NAME || 'GeneT Research'
 const TITLEBAR_HEIGHT = 34
 const MACOS_TRAFFIC_LIGHTS_HEIGHT = 14
 
@@ -934,12 +935,12 @@ app.setName(APP_NAME)
 // Windows toast notifications silently no-op unless an AppUserModelID is set:
 // `new Notification().show()` returns without error and nothing appears. The
 // AUMID must match the installed Start Menu shortcut's AUMID, which
-// electron-builder derives from the build `appId` (com.nousresearch.hermes) —
+// electron-builder derives from the build `appId` (com.genetresearch.desktop.internal) —
 // keep this string in sync with package.json `build.appId`. macOS/Linux don't
 // need this, so gate it on Windows. (Fixes: desktop approval/turn notifications
 // never firing on Windows.)
 if (IS_WINDOWS) {
-  app.setAppUserModelId('com.nousresearch.hermes')
+  app.setAppUserModelId('com.genetresearch.desktop.internal')
 }
 
 // Seed the native About panel with the live Hermes version. This is refreshed
@@ -3577,7 +3578,7 @@ function resolveHermesBackend(backendArgs) {
   if (IS_BIOMEDICAL_DISTRIBUTION) {
     return {
       kind: 'bootstrap-needed',
-      label: 'Hermes Research managed runtime requires bootstrap',
+      label: 'GeneT Research managed runtime requires bootstrap',
       command: null,
       args: backendArgs,
       bootstrap: true,
@@ -7507,6 +7508,25 @@ function focusWindow(win) {
   win.focus()
 }
 
+
+function lockWindowTitle(win) {
+  if (!win || win.isDestroyed()) {
+    return
+  }
+
+  const apply = () => {
+    if (!win.isDestroyed()) {
+      win.setTitle(APP_NAME)
+    }
+  }
+
+  apply()
+  win.on('page-title-updated', (event) => {
+    event.preventDefault()
+    apply()
+  })
+}
+
 function spawnSecondaryWindow({ sessionId, watch }: { sessionId?: string; watch?: boolean } = {}) {
   const icon = getAppIconPath()
 
@@ -7515,7 +7535,7 @@ function spawnSecondaryWindow({ sessionId, watch }: { sessionId?: string; watch?
     height: SESSION_WINDOW_MIN_HEIGHT,
     minWidth: SESSION_WINDOW_MIN_WIDTH,
     minHeight: SESSION_WINDOW_MIN_HEIGHT,
-    title: 'Hermes',
+    title: APP_NAME,
     titleBarStyle: 'hidden',
     titleBarOverlay: getTitleBarOverlayOptions(),
     trafficLightPosition: IS_MAC ? WINDOW_BUTTON_POSITION : undefined,
@@ -7536,6 +7556,8 @@ function spawnSecondaryWindow({ sessionId, watch }: { sessionId?: string; watch?
   if (IS_MAC) {
     win.setWindowButtonPosition?.(WINDOW_BUTTON_POSITION)
   }
+
+  lockWindowTitle(win)
 
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) {
@@ -7598,7 +7620,7 @@ function createInstanceWindow() {
     ...nextInstanceBounds(),
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
-    title: 'Hermes',
+    title: APP_NAME,
     titleBarStyle: 'hidden',
     titleBarOverlay: getTitleBarOverlayOptions(),
     trafficLightPosition: IS_MAC ? WINDOW_BUTTON_POSITION : undefined,
@@ -7615,6 +7637,8 @@ function createInstanceWindow() {
   if (IS_MAC) {
     win.setWindowButtonPosition?.(WINDOW_BUTTON_POSITION)
   }
+
+  lockWindowTitle(win)
 
   win.once('ready-to-show', () => {
     if (!win.isDestroyed()) {
@@ -7790,7 +7814,7 @@ function createWindow() {
     ...computeWindowOptions(savedWindowState, screen.getAllDisplays()),
     minWidth: WINDOW_MIN_WIDTH,
     minHeight: WINDOW_MIN_HEIGHT,
-    title: 'Hermes',
+    title: APP_NAME,
     // Frameless title bar on every platform so the renderer can paint the
     // "hide sidebar" button (and other left-side titlebar tools) flush with
     // the top edge — matching the macOS layout where the traffic lights sit
@@ -7837,6 +7861,8 @@ function createWindow() {
   if (savedWindowState?.isMaximized) {
     mainWindow.maximize()
   }
+
+  lockWindowTitle(mainWindow)
 
   mainWindow.once('ready-to-show', () => {
     if (mainWindow && !mainWindow.isDestroyed()) {
@@ -8698,7 +8724,7 @@ ipcMain.handle('hermes:notify', (_event, payload) => {
   const actions = Array.isArray(payload?.actions) ? payload.actions : []
 
   const notification = new Notification({
-    title: payload?.title || 'Hermes',
+    title: payload?.title || APP_NAME,
     body: payload?.body || '',
     silent: Boolean(payload?.silent),
     actions: actions.map(action => ({ type: 'button', text: String(action?.text || '') }))
@@ -8979,6 +9005,18 @@ ipcMain.handle('hermes:setting:defaultProjectDir:pick', async () => {
   }
 
   return { canceled: false, dir: result.filePaths[0] }
+})
+
+
+ipcMain.handle('hermes:setting:pipelineUrl:get', async () => {
+  return {
+    value: readPipelineUrl(HERMES_HOME),
+    path: path.join(HERMES_HOME, '.env')
+  }
+})
+
+ipcMain.handle('hermes:setting:pipelineUrl:set', async (_event, rawValue) => {
+  return writePipelineUrl(typeof rawValue === 'string' ? rawValue : '', HERMES_HOME)
 })
 
 ipcMain.handle('hermes:fetchLinkTitle', (_event, url) => fetchLinkTitle(url))
@@ -9500,7 +9538,7 @@ ipcMain.handle('hermes:updates:check', async () =>
     ? Promise.resolve({
         supported: false,
         reason: 'managed-internal-distribution',
-        message: 'Hermes Research is updated through the internal distribution package.',
+        message: 'GeneT Research is updated through the internal distribution package.',
         branch: 'internal',
         fetchedAt: Date.now()
       })
@@ -9519,7 +9557,7 @@ ipcMain.handle('hermes:updates:apply', async (_event, payload) =>
     ? Promise.resolve({
         ok: false,
         error: 'managed-internal-distribution',
-        message: 'Install a newer Hermes Research internal package to update this app.'
+        message: 'Install a newer GeneT Research internal package to update this app.'
       })
     : applyUpdates(payload || {})
   ).catch(error => ({

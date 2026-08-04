@@ -1105,7 +1105,7 @@ export function ChatSidebar({
                 <IconDna2 aria-hidden stroke={1.8} />
               </span>
               <span data-slot="biomedical-sidebar-name">
-                <strong>Hermes Research</strong>
+                <strong>GeneT Research</strong>
                 <small>Biomedical AI Agent</small>
               </span>
               <span aria-label="Research workspace ready" data-slot="biomedical-sidebar-status" />

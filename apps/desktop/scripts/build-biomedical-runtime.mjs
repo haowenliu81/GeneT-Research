@@ -193,7 +193,7 @@ const manifestBody = {
   schemaVersion: 1,
   distribution: {
     id: 'hermes-research-internal',
-    name: 'Hermes Research Internal',
+    name: 'GeneT Research Internal',
     version: packageVersion
   },
   defaults: {

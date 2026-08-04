@@ -166,7 +166,7 @@ function pickCopy(copies: IntroCopy[], seed = 0): IntroCopy {
   return copies[Math.abs(seed) % copies.length] || FALLBACK_COPY[0]
 }
 
-const WORDMARK = 'HERMES AGENT'
+const WORDMARK = 'GENET RESEARCH'
 
 function resolveCopy(personality?: string, seed?: number): IntroCopy {
   const personalityKey = normalizeKey(personality)
@@ -210,7 +210,7 @@ export function Intro({ personality, seed }: IntroProps) {
             <span data-slot="biomedical-intro-mark">
               <IconDna2 aria-hidden stroke={1.8} />
             </span>
-            <span>Hermes Research</span>
+            <span>GeneT Research</span>
             <span data-slot="biomedical-intro-edition">Biomedical AI Agent</span>
           </div>
         )}

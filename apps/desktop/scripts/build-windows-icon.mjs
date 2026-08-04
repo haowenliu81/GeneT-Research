@@ -1,6 +1,6 @@
 /**
  * Build a modern, PNG-compressed multi-resolution Windows icon from the
- * Hermes Research DNA SVG.
+ * GeneT Research DNA SVG.
  *
  * Windows Vista and later accept complete PNG payloads inside ICO entries.
  * Keeping every standard size avoids blurry shortcuts and installer chrome.
@@ -17,10 +17,10 @@ import { fileURLToPath } from "node:url"
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url))
 const desktopDir = path.resolve(scriptDir, "..")
-const source = path.join(desktopDir, "assets", "hermes-research-icon.svg")
+const source = path.join(desktopDir, "assets", "genet-research-icon.svg")
 const destination = path.join(desktopDir, "assets", "icon.ico")
 const sizes = [16, 24, 32, 48, 64, 128, 256]
-const workDir = mkdtempSync(path.join(tmpdir(), "hermes-research-icon-"))
+const workDir = mkdtempSync(path.join(tmpdir(), "genet-research-icon-"))
 
 function renderPng(size) {
   const output = path.join(workDir, `icon-${size}.png`)

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Stamp the Hermes Research icon and Windows version metadata onto the packed
+// Stamp the GeneT Research icon and Windows version metadata onto the packed
 // executable without enabling electron-builder's signing pipeline.
 //
 // `build.win.signAndEditExecutable=false` intentionally keeps unsigned
@@ -73,11 +73,11 @@ async function stampExeIdentity(exe, desktopRoot = resolve(import.meta.dirname, 
     versionInfo.setProductVersion(...version, 1033)
     for (const language of targets) {
       versionInfo.setStringValues(language, {
-        ProductName: 'Hermes Research',
-        FileDescription: 'Hermes Research — Biomedical AI Agent',
+        ProductName: 'GeneT Research',
+        FileDescription: 'GeneT Research — Biomedical AI Agent',
         CompanyName: 'Internal Biomedical AI',
-        InternalName: 'Hermes Research',
-        OriginalFilename: 'Hermes Research.exe',
+        InternalName: 'GeneT Research',
+        OriginalFilename: 'GeneT Research.exe',
         LegalCopyright: 'Copyright (c) 2026 Internal Biomedical AI'
       })
     }
@@ -98,7 +98,7 @@ async function stampExeIdentity(exe, desktopRoot = resolve(import.meta.dirname, 
     }
   }
 
-  console.log('[set-exe-identity] done — Hermes Research icon + identity stamped')
+  console.log('[set-exe-identity] done — GeneT Research icon + identity stamped')
 }
 
 export { stampExeIdentity }
