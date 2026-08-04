@@ -437,6 +437,17 @@ export interface Translations {
       invalidJson: string
       keepAwakeTitle: string
       keepAwakeDesc: string
+      pipelineUrlTitle: string
+      pipelineUrlDesc: string
+      pipelineUrlPlaceholder: string
+      pipelineUrlSave: string
+      pipelineUrlSaving: string
+      pipelineUrlSaved: string
+      pipelineUrlSaveFailed: string
+      pipelineUrlLoadFailed: string
+      pipelineUrlRequired: string
+      pipelineUrlInvalid: string
+      pipelineUrlAppliesNextSubmit: string
     }
     credentials: {
       pasteKey: string

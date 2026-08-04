@@ -89,7 +89,9 @@ contextBridge.exposeInMainWorld('hermesDesktop', {
   settings: {
     getDefaultProjectDir: () => ipcRenderer.invoke('hermes:setting:defaultProjectDir:get'),
     setDefaultProjectDir: dir => ipcRenderer.invoke('hermes:setting:defaultProjectDir:set', dir),
-    pickDefaultProjectDir: () => ipcRenderer.invoke('hermes:setting:defaultProjectDir:pick')
+    pickDefaultProjectDir: () => ipcRenderer.invoke('hermes:setting:defaultProjectDir:pick'),
+    getPipelineUrl: () => ipcRenderer.invoke('hermes:setting:pipelineUrl:get'),
+    setPipelineUrl: value => ipcRenderer.invoke('hermes:setting:pipelineUrl:set', value)
   },
   zoom: {
     // Current zoom of this window, as { level, percent }.

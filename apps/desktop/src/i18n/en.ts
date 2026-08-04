@@ -525,7 +525,19 @@ export const en: Translations = {
       imported: 'Config imported',
       invalidJson: 'Invalid config JSON',
       keepAwakeTitle: 'Keep computer awake',
-      keepAwakeDesc: 'Stop this machine from sleeping so long or overnight runs keep going. The display can still dim.'
+      keepAwakeDesc: 'Stop this machine from sleeping so long or overnight runs keep going. The display can still dim.',
+      pipelineUrlTitle: 'Pipeline URL',
+      pipelineUrlDesc:
+        'GeneT / GNT Pipeline service origin written to ~/.hermes/.env as GNT_PIPELINE_URL. Use the host only — do not include /pipeline/run.',
+      pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
+      pipelineUrlSave: 'Save',
+      pipelineUrlSaving: 'Saving…',
+      pipelineUrlSaved: 'Pipeline URL saved',
+      pipelineUrlSaveFailed: 'Could not save Pipeline URL',
+      pipelineUrlLoadFailed: 'Could not load Pipeline URL',
+      pipelineUrlRequired: 'Enter a Pipeline URL.',
+      pipelineUrlInvalid: 'Enter a valid http(s) origin without a path (for example http://host:9809).',
+      pipelineUrlAppliesNextSubmit: 'Takes effect on the next GeneT submission — no app restart required.'
     },
     credentials: {
       pasteKey: 'Paste key',

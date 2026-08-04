@@ -106,6 +106,8 @@ declare global {
         getDefaultProjectDir: () => Promise<{ defaultLabel: string; dir: null | string; resolvedCwd: string }>
         pickDefaultProjectDir: () => Promise<{ canceled: boolean; dir: null | string }>
         setDefaultProjectDir: (dir: null | string) => Promise<{ dir: null | string }>
+        getPipelineUrl: () => Promise<{ path: string; value: string }>
+        setPipelineUrl: (value: string) => Promise<{ ok: true; path: string; value: string }>
       }
       zoom?: {
         get: () => Promise<{ level: number; percent: number }>

@@ -623,7 +623,19 @@ export const ja = defineLocale({
       imported: '設定をインポートしました',
       invalidJson: '設定 JSON が無効です',
       keepAwakeTitle: 'コンピューターをスリープさせない',
-      keepAwakeDesc: '本体のスリープを防ぎ、長時間や夜通しの実行を継続します。画面は暗転できます。'
+      keepAwakeDesc: '本体のスリープを防ぎ、長時間や夜通しの実行を継続します。画面は暗転できます。',
+      pipelineUrlTitle: 'Pipeline URL',
+      pipelineUrlDesc:
+        'GeneT / GNT Pipeline のサービス origin を ~/.hermes/.env の GNT_PIPELINE_URL に保存します。/pipeline/run は含めないでください。',
+      pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
+      pipelineUrlSave: '保存',
+      pipelineUrlSaving: '保存中…',
+      pipelineUrlSaved: 'Pipeline URL を保存しました',
+      pipelineUrlSaveFailed: 'Pipeline URL を保存できませんでした',
+      pipelineUrlLoadFailed: 'Pipeline URL を読み込めませんでした',
+      pipelineUrlRequired: 'Pipeline URL を入力してください。',
+      pipelineUrlInvalid: 'パスなしの有効な http(s) origin を入力してください（例: http://host:9809）。',
+      pipelineUrlAppliesNextSubmit: '次回の GeneT 送信から有効になります。アプリの再起動は不要です。'
     },
     credentials: {
       pasteKey: 'キーを貼り付け',

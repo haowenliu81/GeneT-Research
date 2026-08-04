@@ -16,13 +16,14 @@ from typing import Any, Dict
 
 from .gnt_pipeline.contract import PipelineRequestV1
 from .gnt_pipeline.errors import GntPipelineError
-from .gnt_pipeline.runtime import get_runtime
+from .gnt_pipeline.runtime import get_runtime, refresh_pipeline_env
 from .gnt_pipeline.service import RunContext
 
 log = logging.getLogger(__name__)
 
 
 def pipeline_is_configured() -> bool:
+    refresh_pipeline_env()
     return bool(os.getenv("GNT_PIPELINE_URL", "").strip())
 
 

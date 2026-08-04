@@ -722,7 +722,19 @@ export const zh: Translations = {
       imported: '配置已导入',
       invalidJson: '配置 JSON 无效',
       keepAwakeTitle: '保持电脑唤醒',
-      keepAwakeDesc: '阻止本机休眠，让长时间或通宵运行继续进行。屏幕仍可变暗。'
+      keepAwakeDesc: '阻止本机休眠，让长时间或通宵运行继续进行。屏幕仍可变暗。',
+      pipelineUrlTitle: 'Pipeline 地址',
+      pipelineUrlDesc:
+        'GeneT / GNT Pipeline 服务源站，写入 ~/.hermes/.env 的 GNT_PIPELINE_URL。只填 origin，不要带 /pipeline/run。',
+      pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
+      pipelineUrlSave: '保存',
+      pipelineUrlSaving: '保存中…',
+      pipelineUrlSaved: 'Pipeline 地址已保存',
+      pipelineUrlSaveFailed: '无法保存 Pipeline 地址',
+      pipelineUrlLoadFailed: '无法加载 Pipeline 地址',
+      pipelineUrlRequired: '请输入 Pipeline 地址。',
+      pipelineUrlInvalid: '请输入不含路径的有效 http(s) 源站（例如 http://host:9809）。',
+      pipelineUrlAppliesNextSubmit: '下次提交 GeneT 任务时生效，无需重启应用。'
     },
     credentials: {
       pasteKey: '粘贴密钥',

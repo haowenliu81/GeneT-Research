@@ -611,7 +611,19 @@ export const zhHant = defineLocale({
       imported: '設定已匯入',
       invalidJson: '設定 JSON 無效',
       keepAwakeTitle: '保持電腦喚醒',
-      keepAwakeDesc: '阻止本機睡眠，讓長時間或整夜執行持續進行。螢幕仍可變暗。'
+      keepAwakeDesc: '阻止本機睡眠，讓長時間或整夜執行持續進行。螢幕仍可變暗。',
+      pipelineUrlTitle: 'Pipeline 位址',
+      pipelineUrlDesc:
+        'GeneT / GNT Pipeline 服務來源站，寫入 ~/.hermes/.env 的 GNT_PIPELINE_URL。只填 origin，不要帶 /pipeline/run。',
+      pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
+      pipelineUrlSave: '儲存',
+      pipelineUrlSaving: '儲存中…',
+      pipelineUrlSaved: 'Pipeline 位址已儲存',
+      pipelineUrlSaveFailed: '無法儲存 Pipeline 位址',
+      pipelineUrlLoadFailed: '無法載入 Pipeline 位址',
+      pipelineUrlRequired: '請輸入 Pipeline 位址。',
+      pipelineUrlInvalid: '請輸入不含路徑的有效 http(s) 來源站（例如 http://host:9809）。',
+      pipelineUrlAppliesNextSubmit: '下次提交 GeneT 任務時生效，無需重啟應用。'
     },
     credentials: {
       pasteKey: '貼上金鑰',
