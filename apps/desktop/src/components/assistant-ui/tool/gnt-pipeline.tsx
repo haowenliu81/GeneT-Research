@@ -184,7 +184,9 @@ export const GntPipelineTool: FC<ToolCallMessagePartProps> = ({ args, isError, r
   const [canvasError, setCanvasError] = useState('')
   const [retryBusy, setRetryBusy] = useState(false)
   const [retryError, setRetryError] = useState('')
-  const canvasMarkerKey = toolCallId ? `hermes.desktop.gntCanvas.v1:${toolCallId}` : ''
+  // v2: rich MedReason / BioReason / CrossValidation deep-read Canvas.
+  // Bump invalidates locally cached thin v1 canvases for the same tool call.
+  const canvasMarkerKey = toolCallId ? `hermes.desktop.gntCanvas.v2:${toolCallId}` : ''
 
   const [canvasPath, setCanvasPath] = useState<string | null>(() => {
     if (typeof window === 'undefined' || !canvasMarkerKey) {
