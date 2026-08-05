@@ -86,7 +86,7 @@ describe('GntKnowledgeGraph', () => {
     expect(variant).toBeTruthy()
     fireEvent.click(variant!)
     expect(view.getByText('classification')).toBeTruthy()
-    expect(view.getByText('Likely pathogenic')).toBeTruthy()
+    expect(view.getAllByText('Likely pathogenic').length).toBeGreaterThan(0)
 
     fireEvent.doubleClick(variant!)
     expect(view.getByText('推理路径')).toBeTruthy()
@@ -99,7 +99,7 @@ describe('GntKnowledgeGraph', () => {
 
     expect(edge).toBeTruthy()
     fireEvent.click(edge!)
-    expect(view.getAllByText('基因–疾病效度 · Strong').length).toBeGreaterThan(1)
+    expect(view.getAllByText('临床吻合 · Strong').length).toBeGreaterThan(1)
     expect(view.getByText('confidence.classification.value')).toBeTruthy()
   })
 
@@ -117,7 +117,60 @@ describe('GntKnowledgeGraph', () => {
     const zoom = Number(viewport!.getAttribute('data-zoom'))
     expect(zoom).toBeGreaterThan(0)
     expect(zoom).toBeLessThan(1)
-    expect(computeFitScale(1076, 270, 376, 296)).toBeCloseTo(zoom, 2)
+    // 4 columns × 200px + 3 gaps × 128px + padding 72 = 1256; height floor 300
+    expect(computeFitScale(1256, 300, 376, 296)).toBeCloseTo(zoom, 2)
+  })
+
+  it('renders card-style nodes and on-curve edge captions', () => {
+    const rich = normalizeGntGraph({
+      edges: [
+        { dst: 'phenotype', src: 'patient', type: 'has_phenotype' },
+        {
+          dst: 'disease',
+          properties: { confidence: { classification: { value: 'Strong' } } },
+          src: 'gene',
+          type: 'gene_disease_validity'
+        }
+      ],
+      nodes: {
+        disease: {
+          id: 'disease',
+          label: 'familial hypercholesterolemia',
+          properties: { mondo: 'MONDO:0007750', name: 'familial hypercholesterolemia' },
+          type: 'Disease'
+        },
+        gene: { id: 'gene', label: 'LDLR', properties: { symbol: 'LDLR' }, type: 'Gene' },
+        patient: { id: 'patient', label: '临床信息:93', properties: {}, type: 'ClinicalInfo' },
+        phenotype: {
+          id: 'phenotype',
+          label: 'Hyperlipidemia',
+          properties: { hpo: 'HP:0003077', name: 'Hyperlipidemia' },
+          type: 'Phenotype'
+        },
+        variant: {
+          id: 'variant',
+          label: 'LDLR',
+          properties: {
+            GRCh37: { Consequence: 'missense_variant', HGVSp: 'p.His583Tyr', IMPACT: 'MODERATE', Symbol: 'LDLR' }
+          },
+          type: 'Variant'
+        }
+      }
+    })
+
+    const view = render(<GntKnowledgeGraph graph={rich} />)
+
+    expect(view.container.querySelector('[data-node-kind="SAMPLE"]')).toBeTruthy()
+    expect(view.container.querySelector('[data-node-kind="VARIANT"]')).toBeTruthy()
+    expect(view.container.querySelector('[data-node-badge="variant"]')?.textContent).toBe('MODERATE')
+    expect(view.container.querySelector('[data-node-subtitle="phenotype"]')?.textContent).toContain('HP:0003077')
+    expect(view.getByText('LDLR p.His583Tyr')).toBeTruthy()
+    expect(
+      view.container.querySelector('[data-edge-caption="patient|phenotype|has_phenotype"]')?.textContent
+    ).toBe('存在体征')
+    expect(
+      view.container.querySelector('[data-edge-caption="gene|disease|gene_disease_validity"]')?.textContent
+    ).toBe('临床吻合')
   })
 
   it('exposes content zoom controls in the resizable graph window', () => {

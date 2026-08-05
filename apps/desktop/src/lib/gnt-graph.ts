@@ -24,33 +24,36 @@ export const GNT_GRAPH_COLUMNS = [
   { title: '临床 / 样本', types: ['ClinicalInfo', 'Sample', 'Patient'] },
   { title: '变异', types: ['Variant'] },
   { title: '基因 / 蛋白', types: ['Gene', 'Protein'] },
-  { title: '疾病', types: ['Disease'] },
   { title: '表型', types: ['Phenotype'] },
-  { title: '通路 / 证据', types: ['Pathway', 'Publication'] }
+  { title: '疾病', types: ['Disease'] },
+  { title: '通路 / 证据', types: ['Pathway', 'Publication', 'ClinicalTrial'] }
 ] as const
 
-export const GNT_NODE_COLORS: Record<string, { fill: string; stroke: string }> = {
-  ClinicalInfo: { fill: '#f5f5f4', stroke: '#78716c' },
-  Disease: { fill: '#ede9fe', stroke: '#7c3aed' },
-  Gene: { fill: '#dbeafe', stroke: '#2563eb' },
-  Pathway: { fill: '#ccfbf1', stroke: '#0d9488' },
-  Patient: { fill: '#fce7f3', stroke: '#db2777' },
-  Phenotype: { fill: '#fae8ff', stroke: '#c026d3' },
-  Protein: { fill: '#f1f5f9', stroke: '#64748b' },
-  Publication: { fill: '#f3f4f6', stroke: '#4b5563' },
-  Sample: { fill: '#fce7f3', stroke: '#db2777' },
-  Variant: { fill: '#fef3c7', stroke: '#d97706' }
+/** Card accent palette aligned with the GeneT evidence-graph visual language. */
+export const GNT_NODE_COLORS: Record<string, { accent: string; fill: string; soft: string }> = {
+  ClinicalInfo: { accent: '#db2777', fill: '#ffffff', soft: '#fce7f3' },
+  ClinicalTrial: { accent: '#64748b', fill: '#ffffff', soft: '#f1f5f9' },
+  Disease: { accent: '#7c3aed', fill: '#ffffff', soft: '#f3e8ff' },
+  Gene: { accent: '#2563eb', fill: '#ffffff', soft: '#dbeafe' },
+  Pathway: { accent: '#0d9488', fill: '#ffffff', soft: '#ccfbf1' },
+  Patient: { accent: '#db2777', fill: '#ffffff', soft: '#fce7f3' },
+  Phenotype: { accent: '#0f766e', fill: '#ffffff', soft: '#ccfbf1' },
+  Protein: { accent: '#475569', fill: '#ffffff', soft: '#f1f5f9' },
+  Publication: { accent: '#4b5563', fill: '#ffffff', soft: '#f3f4f6' },
+  Sample: { accent: '#db2777', fill: '#ffffff', soft: '#fce7f3' },
+  Variant: { accent: '#d97706', fill: '#ffffff', soft: '#fef3c7' }
 }
 
 export const GNT_EDGE_META: Record<string, { color: string; label: string }> = {
   carries_variant: { color: '#db2777', label: '携带变异' },
-  gene_associated_phenotype: { color: '#a855f7', label: '基因关联表型' },
-  gene_disease_validity: { color: '#16a34a', label: '基因–疾病效度' },
+  disease_studied_by_trial: { color: '#64748b', label: '试验研究' },
+  gene_associated_phenotype: { color: '#0f766e', label: '基因关联表型' },
+  gene_disease_validity: { color: '#7c3aed', label: '临床吻合' },
   gene_encodes_protein: { color: '#64748b', label: '编码蛋白' },
   gene_participates_pathway: { color: '#0d9488', label: '参与通路' },
-  has_phenotype: { color: '#c026d3', label: '具有表型' },
+  has_phenotype: { color: '#14b8a6', label: '存在体征' },
   located_in_gene: { color: '#2563eb', label: '定位于基因' },
-  variant_pathogenicity_for_disease: { color: '#dc2626', label: '变异致病性' }
+  variant_pathogenicity_for_disease: { color: '#6366f1', label: 'ClinVar 致病性' }
 }
 
 const PATH_EDGE_TYPES = new Set(Object.keys(GNT_EDGE_META))
@@ -239,10 +242,200 @@ export function gntGraphEdgeKey(edge: GntGraphEdge): string {
 export function gntGraphEdgeLabel(edge: GntGraphEdge): string {
   const confidence = asRecord(edge.properties.confidence)
   const classification = asRecord(confidence.classification)
-  const detail = text(classification.value || confidence.tier, 100)
+  const evidence = asRecord(edge.properties.evidence)
+  const detail = text(
+    classification.value ||
+      confidence.tier ||
+      edge.properties.clinvar ||
+      edge.properties.label ||
+      evidence.strength ||
+      edge.properties.strength,
+    100
+  )
   const label = GNT_EDGE_META[edge.type]?.label || edge.type
 
   return detail ? `${label} · ${detail}` : label
+}
+
+/** Compact relationship caption drawn on the curve itself. */
+export function gntGraphEdgeCaption(edge: GntGraphEdge): string {
+  const confidence = asRecord(edge.properties.confidence)
+  const classification = asRecord(confidence.classification)
+  const detail = text(classification.value || confidence.tier || edge.properties.clinvar, 40).toLowerCase()
+
+  if (edge.type === 'has_phenotype') {
+    return '存在体征'
+  }
+
+  if (edge.type === 'variant_pathogenicity_for_disease') {
+    if (detail.includes('pathogenic') && detail.includes('likely')) {
+      return 'ClinVar LP'
+    }
+
+    if (detail.includes('pathogenic')) {
+      return 'ClinVar P'
+    }
+
+    return text(GNT_EDGE_META[edge.type]?.label || 'ClinVar', 18)
+  }
+
+  if (edge.type === 'gene_disease_validity') {
+    if (detail.includes('partial') || detail.includes('部分')) {
+      return '部分吻合'
+    }
+
+    return '临床吻合'
+  }
+
+  return text(GNT_EDGE_META[edge.type]?.label || edge.type, 18)
+}
+
+export function gntGraphNodeColors(type: string): { accent: string; fill: string; soft: string } {
+  return GNT_NODE_COLORS[type] || { accent: '#64748b', fill: '#ffffff', soft: '#f1f5f9' }
+}
+
+export function gntGraphNodeKindLabel(type: string): string {
+  const labels: Record<string, string> = {
+    ClinicalInfo: 'SAMPLE',
+    ClinicalTrial: 'TRIAL',
+    Disease: 'DISEASE',
+    Gene: 'GENE',
+    Pathway: 'PATHWAY',
+    Patient: 'SAMPLE',
+    Phenotype: 'PHENOTYPE',
+    Protein: 'PROTEIN',
+    Publication: 'PUB',
+    Sample: 'SAMPLE',
+    Variant: 'VARIANT'
+  }
+
+  return labels[type] || type.toUpperCase()
+}
+
+function genomicsProps(properties: Record<string, unknown>): Record<string, unknown> {
+  return asRecord(properties.genomics_37 || properties.GRCh37 || properties.genomics_38 || properties.GRCh38)
+}
+
+function proteinChange(hgvsp: string): string {
+  const match = hgvsp.match(/p\.([A-Za-z0-9_*?=]+)/)
+
+  return match ? `p.${match[1]}` : text(hgvsp, 40)
+}
+
+export function gntGraphNodeTitle(node: GntGraphNode): string {
+  const properties = node.properties
+  const genomics = genomicsProps(properties)
+
+  if (node.type === 'Variant') {
+    const symbol = text(genomics.Symbol || genomics.Gene || properties.gene_symbol, 40)
+    const protein = text(genomics.HGVSp || properties.HGVSp || properties.hgvsp, 80)
+    const change = protein ? proteinChange(protein) : ''
+
+    if (symbol && change) {
+      return `${symbol} ${change}`
+    }
+
+    if (change) {
+      return change
+    }
+  }
+
+  if (node.type === 'Phenotype') {
+    return text(properties.name || node.label, 80) || node.label
+  }
+
+  if (node.type === 'Disease') {
+    return text(properties.name || node.label, 80) || node.label
+  }
+
+  if (['ClinicalInfo', 'Sample', 'Patient'].includes(node.type)) {
+    const role = text(properties.role || properties.sample_role, 40)
+    const cleaned = node.label.replace(/^临床信息[:：]\s*/u, '')
+
+    return role ? `${role} (${cleaned})` : cleaned || node.label
+  }
+
+  return node.label
+}
+
+export function gntGraphNodeSubtitle(node: GntGraphNode): string {
+  const properties = node.properties
+  const genomics = genomicsProps(properties)
+
+  if (node.type === 'Variant') {
+    return (
+      text(genomics.Consequence || properties.consequence || genomics.IMPACT || properties.impact, 48) ||
+      text(genomics.CLNSIG || properties.classification || properties.clinical_significance, 48)
+    )
+  }
+
+  if (node.type === 'Phenotype') {
+    const hpo = text(properties.hpo || properties.hpo_id || properties.HPO || node.id, 40)
+
+    return hpo.toUpperCase().startsWith('HP') ? hpo : hpo ? `HP:${hpo}` : ''
+  }
+
+  if (node.type === 'Disease') {
+    return text(
+      properties.mondo ||
+        properties.MONDO ||
+        properties.primary_id ||
+        properties.omim ||
+        asRecord(properties.xrefs).MONDO ||
+        asRecord(properties.xrefs).OMIM,
+      48
+    )
+  }
+
+  if (node.type === 'Gene') {
+    return text(properties.hgnc || properties.symbol || properties.name, 48)
+  }
+
+  if (node.type === 'ClinicalTrial') {
+    return text(properties.nct || properties.phase, 48)
+  }
+
+  if (['ClinicalInfo', 'Sample', 'Patient'].includes(node.type)) {
+    return text(properties.sex || properties.age_of_onset || properties.sample_id, 48)
+  }
+
+  return ''
+}
+
+export function gntGraphNodeBadge(node: GntGraphNode): { label: string; tone: 'high' | 'moderate' | 'low' | 'info' } | null {
+  const genomics = genomicsProps(node.properties)
+  const impact = text(genomics.IMPACT || node.properties.impact || node.properties.severity, 24).toUpperCase()
+
+  if (!impact) {
+    const classification = text(
+      node.properties.classification || node.properties.clinical_significance || genomics.CLNSIG,
+      40
+    ).toLowerCase()
+
+    if (classification.includes('pathogenic') && !classification.includes('likely')) {
+      return { label: 'P', tone: 'high' }
+    }
+
+    if (classification.includes('likely pathogenic')) {
+      return { label: 'LP', tone: 'moderate' }
+    }
+
+    return null
+  }
+
+  if (impact === 'HIGH') {
+    return { label: 'HIGH', tone: 'high' }
+  }
+
+  if (impact === 'MODERATE') {
+    return { label: 'MODERATE', tone: 'moderate' }
+  }
+
+  if (impact === 'LOW' || impact === 'MODIFIER') {
+    return { label: impact, tone: 'low' }
+  }
+
+  return { label: impact, tone: 'info' }
 }
 
 export function gntGraphScalarProperties(value: unknown): Array<[string, string]> {

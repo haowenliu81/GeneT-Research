@@ -18,10 +18,15 @@ import { useZoomPan } from '@/components/ui/use-zoom-pan'
 import {
   GNT_EDGE_META,
   GNT_GRAPH_COLUMNS,
-  GNT_NODE_COLORS,
-  type GntGraphEdge,
+  gntGraphEdgeCaption,
   gntGraphEdgeKey,
   gntGraphEdgeLabel,
+  gntGraphNodeBadge,
+  gntGraphNodeColors,
+  gntGraphNodeKindLabel,
+  gntGraphNodeSubtitle,
+  gntGraphNodeTitle,
+  type GntGraphEdge,
   type GntGraphNode,
   gntGraphPathEdges,
   gntGraphScalarProperties,
@@ -32,13 +37,13 @@ import {
 import { RefreshCw, ZoomIn, ZoomOut } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
-const NODE_WIDTH = 172
-const NODE_HEIGHT = 56
-const COLUMN_GAP = 108
-const ROW_GAP = 22
-const PADDING_X = 32
+const NODE_WIDTH = 200
+const NODE_HEIGHT = 82
+const COLUMN_GAP = 128
+const ROW_GAP = 38
+const PADDING_X = 36
 const HEADER_HEIGHT = 50
-const MIN_GRAPH_HEIGHT = 270
+const MIN_GRAPH_HEIGHT = 300
 const DEFAULT_INLINE_VIEWPORT_HEIGHT = 320
 const MIN_INLINE_VIEWPORT_HEIGHT = 180
 const MAX_INLINE_VIEWPORT_HEIGHT = 900
@@ -46,6 +51,13 @@ const DEFAULT_WINDOW_WIDTH = 1180
 const DEFAULT_WINDOW_HEIGHT = 760
 const MIN_WINDOW_WIDTH = 560
 const MIN_WINDOW_HEIGHT = 420
+
+const BADGE_TONES: Record<string, { fill: string; text: string }> = {
+  high: { fill: '#ffedd5', text: '#c2410c' },
+  info: { fill: '#e2e8f0', text: '#475569' },
+  low: { fill: '#f1f5f9', text: '#64748b' },
+  moderate: { fill: '#fef9c3', text: '#a16207' }
+}
 
 type WindowRect = { height: number; width: number; x: number; y: number }
 
@@ -128,25 +140,68 @@ type GraphLayout = {
   width: number
 }
 
-function shortLabel(value: string, limit = 23): string {
+function shortLabel(value: string, limit = 26): string {
   return value.length > limit ? `${value.slice(0, limit - 1)}…` : value
 }
 
 function nodeTypeLabel(type: string): string {
-  const labels: Record<string, string> = {
-    ClinicalInfo: 'Clinical info',
-    Disease: 'Disease',
-    Gene: 'Gene',
-    Pathway: 'Pathway',
-    Patient: 'Patient',
-    Phenotype: 'Phenotype',
-    Protein: 'Protein',
-    Publication: 'Publication',
-    Sample: 'Sample',
-    Variant: 'Variant'
+  return gntGraphNodeKindLabel(type)
+}
+
+function cubicPoint(
+  t: number,
+  p0: number,
+  p1: number,
+  p2: number,
+  p3: number
+): number {
+  const mt = 1 - t
+
+  return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
+}
+
+function edgeGeometry(source: PositionedNode, target: PositionedNode) {
+  const sourceOnLeft = source.x <= target.x
+  const x1 = sourceOnLeft ? source.x + NODE_WIDTH : source.x
+  const x2 = sourceOnLeft ? target.x : target.x + NODE_WIDTH
+  const y1 = source.y + NODE_HEIGHT / 2
+  const y2 = target.y + NODE_HEIGHT / 2
+
+  if (Math.abs(x2 - x1) < 8) {
+    const bend = source.x + NODE_WIDTH + 40
+
+    return {
+      c1x: bend,
+      c1y: y1,
+      c2x: bend,
+      c2y: y2,
+      d: `M ${x1} ${y1} C ${bend} ${y1}, ${bend} ${y2}, ${x2} ${y2}`,
+      midX: bend,
+      midY: (y1 + y2) / 2,
+      x1,
+      x2,
+      y1,
+      y2
+    }
   }
 
-  return labels[type] || type
+  const bend = Math.max(52, Math.abs(x2 - x1) * 0.45)
+  const c1x = sourceOnLeft ? x1 + bend : x1 - bend
+  const c2x = sourceOnLeft ? x2 - bend : x2 + bend
+
+  return {
+    c1x,
+    c1y: y1,
+    c2x,
+    c2y: y2,
+    d: `M ${x1} ${y1} C ${c1x} ${y1}, ${c2x} ${y2}, ${x2} ${y2}`,
+    midX: cubicPoint(0.5, x1, c1x, c2x, x2),
+    midY: cubicPoint(0.5, y1, y1, y2, y2),
+    x1,
+    x2,
+    y1,
+    y2
+  }
 }
 
 function makeLayout(graph: NormalizedGntGraph): GraphLayout {
@@ -207,26 +262,6 @@ function makeLayout(graph: NormalizedGntGraph): GraphLayout {
   }
 }
 
-function edgePath(source: PositionedNode, target: PositionedNode): string {
-  const sourceOnLeft = source.x <= target.x
-  const x1 = sourceOnLeft ? source.x + NODE_WIDTH : source.x
-  const x2 = sourceOnLeft ? target.x : target.x + NODE_WIDTH
-  const y1 = source.y + NODE_HEIGHT / 2
-  const y2 = target.y + NODE_HEIGHT / 2
-
-  if (Math.abs(x2 - x1) < 8) {
-    const bend = source.x + NODE_WIDTH + 36
-
-    return `M ${x1} ${y1} C ${bend} ${y1}, ${bend} ${y2}, ${x2} ${y2}`
-  }
-
-  const bend = Math.max(44, Math.abs(x2 - x1) * 0.42)
-  const control1 = sourceOnLeft ? x1 + bend : x1 - bend
-  const control2 = sourceOnLeft ? x2 - bend : x2 + bend
-
-  return `M ${x1} ${y1} C ${control1} ${y1}, ${control2} ${y2}, ${x2} ${y2}`
-}
-
 function GraphLegend({ edges }: { edges: GntGraphEdge[] }) {
   const types = [...new Set(edges.map(edge => edge.type))]
 
@@ -281,7 +316,7 @@ function GraphDetails({
                   </span>
                 )}
                 <span className="rounded-md bg-background/75 px-1.5 py-0.5 ring-1 ring-inset ring-(--ui-stroke-tertiary)">
-                  {graph.nodesById[id]?.label || id}
+                  {gntGraphNodeTitle(graph.nodesById[id] || { id, label: id, properties: {}, type: 'Other' })}
                 </span>
               </span>
             ))}
@@ -295,7 +330,7 @@ function GraphDetails({
             <span className="text-[0.67rem] font-semibold text-foreground">
               {selectedEdge
                 ? gntGraphEdgeLabel(selectedEdge)
-                : `${nodeTypeLabel(selectedNode?.type || '')} · ${selectedNode?.label}`}
+                : `${nodeTypeLabel(selectedNode?.type || '')} · ${selectedNode ? gntGraphNodeTitle(selectedNode) : ''}`}
             </span>
             {selectedEdge && (
               <span className="truncate font-mono text-[0.55rem] text-(--ui-text-tertiary)">
@@ -348,7 +383,7 @@ function GraphSvg({
   selectedEdge: GntGraphEdge | null
   selectedNode: GntGraphNode | null
 }) {
-  const edgeTypes = [...new Set(graph.edges.map(edge => edge.type))]
+  void markerPrefix
 
   return (
     <svg
@@ -360,28 +395,6 @@ function GraphSvg({
       viewBox={`0 0 ${layout.width} ${layout.height}`}
       width={layout.width}
     >
-      <defs>
-        {edgeTypes.map(type => {
-          const markerId = `${markerPrefix}-${type.replace(/[^a-z0-9_-]/gi, '-')}`
-
-          return (
-            <marker
-              id={markerId}
-              key={type}
-              markerHeight="7"
-              markerUnits="strokeWidth"
-              markerWidth="7"
-              orient="auto"
-              refX="6"
-              refY="3.5"
-              viewBox="0 0 7 7"
-            >
-              <path d="M 0 0 L 7 3.5 L 0 7 z" fill={GNT_EDGE_META[type]?.color || '#94a3b8'} />
-            </marker>
-          )
-        })}
-      </defs>
-
       {layout.columnLabels.map(column => (
         <text
           className="fill-(--ui-text-tertiary) text-[11px] font-medium"
@@ -406,12 +419,12 @@ function GraphSvg({
         const active = !activeEdgeKeys || activeEdgeKeys.has(key)
         const selected = selectedEdge != null && gntGraphEdgeKey(selectedEdge) === key
         const color = GNT_EDGE_META[edge.type]?.color || '#94a3b8'
-        const d = edgePath(source, target)
-        const markerId = `${markerPrefix}-${edge.type.replace(/[^a-z0-9_-]/gi, '-')}`
+        const geometry = edgeGeometry(source, target)
+        const caption = gntGraphEdgeCaption(edge)
 
         return (
           <g
-            className={cn('cursor-pointer transition-opacity', active ? 'opacity-90' : 'opacity-[0.12]')}
+            className={cn('cursor-pointer transition-opacity', active ? 'opacity-95' : 'opacity-[0.14]')}
             data-edge-key={key}
             key={key}
             onClick={event => {
@@ -421,28 +434,52 @@ function GraphSvg({
             onPointerDown={event => event.stopPropagation()}
           >
             <title>{gntGraphEdgeLabel(edge)}</title>
-            <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
+            <path d={geometry.d} fill="none" stroke="transparent" strokeWidth="16" />
             <path
-              d={d}
+              d={geometry.d}
               fill="none"
-              markerEnd={`url(#${markerId})`}
               stroke={color}
               strokeLinecap="round"
-              strokeWidth={selected ? 3.2 : active ? 2.2 : 1.4}
+              strokeOpacity={selected ? 0.95 : 0.72}
+              strokeWidth={selected ? 2.8 : active ? 2 : 1.5}
             />
+            <rect
+              fill="var(--ui-bg-elevated, #ffffff)"
+              height="16"
+              rx="4"
+              width={Math.max(36, caption.length * 7 + 14)}
+              x={geometry.midX - Math.max(18, (caption.length * 7 + 14) / 2)}
+              y={geometry.midY - 9}
+            />
+            <text
+              data-edge-caption={key}
+              fill="#64748b"
+              fontSize="10"
+              textAnchor="middle"
+              x={geometry.midX}
+              y={geometry.midY + 3.5}
+            >
+              {caption}
+            </text>
           </g>
         )
       })}
 
       {layout.nodes.map(node => {
-        const colors = GNT_NODE_COLORS[node.type] || { fill: '#f1f5f9', stroke: '#64748b' }
+        const colors = gntGraphNodeColors(node.type)
         const active = !activeNodeIds || activeNodeIds.has(node.id)
         const selected = selectedNode?.id === node.id
+        const title = shortLabel(gntGraphNodeTitle(node), 24)
+        const subtitle = shortLabel(gntGraphNodeSubtitle(node), 28)
+        const badge = gntGraphNodeBadge(node)
+        const badgeTone = badge ? BADGE_TONES[badge.tone] : null
+        const kind = gntGraphNodeKindLabel(node.type)
 
         return (
           <g
             className={cn('cursor-pointer transition-opacity', active ? 'opacity-100' : 'opacity-[0.18]')}
             data-node-id={node.id}
+            data-node-kind={kind}
             key={node.id}
             onClick={event => {
               event.stopPropagation()
@@ -456,23 +493,59 @@ function GraphSvg({
             role="button"
             tabIndex={0}
           >
-            <title>{`${nodeTypeLabel(node.type)}: ${node.label}`}</title>
+            <title>{`${kind}: ${gntGraphNodeTitle(node)}`}</title>
             <rect
               fill={colors.fill}
               height={NODE_HEIGHT}
               rx="12"
-              stroke={colors.stroke}
-              strokeWidth={selected ? 3 : 1.7}
+              stroke={selected ? colors.accent : '#e2e8f0'}
+              strokeWidth={selected ? 2.2 : 1}
               width={NODE_WIDTH}
               x={node.x}
               y={node.y}
             />
-            <text fill={colors.stroke} fontSize="10" fontWeight="600" x={node.x + 13} y={node.y + 19}>
-              {nodeTypeLabel(node.type)}
+            <rect fill={colors.accent} height={NODE_HEIGHT - 2} rx="1.5" width="4" x={node.x + 1} y={node.y + 1} />
+            <text
+              fill={colors.accent}
+              fontSize="9"
+              fontWeight="700"
+              letterSpacing="0.08em"
+              x={node.x + 16}
+              y={node.y + 20}
+            >
+              {kind}
             </text>
-            <text fill="#172033" fontSize="12.5" fontWeight="500" x={node.x + 13} y={node.y + 39}>
-              {shortLabel(node.label)}
+            {badge && badgeTone ? (
+              <g>
+                <rect
+                  fill={badgeTone.fill}
+                  height="16"
+                  rx="8"
+                  width={Math.max(34, badge.label.length * 7 + 14)}
+                  x={node.x + NODE_WIDTH - Math.max(34, badge.label.length * 7 + 14) - 10}
+                  y={node.y + 10}
+                />
+                <text
+                  data-node-badge={node.id}
+                  fill={badgeTone.text}
+                  fontSize="9"
+                  fontWeight="700"
+                  textAnchor="middle"
+                  x={node.x + NODE_WIDTH - Math.max(34, badge.label.length * 7 + 14) / 2 - 10}
+                  y={node.y + 21.5}
+                >
+                  {badge.label}
+                </text>
+              </g>
+            ) : null}
+            <text fill="#0f172a" fontSize="13" fontWeight="700" x={node.x + 16} y={node.y + 44}>
+              {title}
             </text>
+            {subtitle ? (
+              <text data-node-subtitle={node.id} fill="#64748b" fontSize="10.5" x={node.x + 16} y={node.y + 64}>
+                {subtitle}
+              </text>
+            ) : null}
           </g>
         )
       })}
