@@ -269,8 +269,8 @@
     },
     "linux": {
       "category": "Development",
-      "maintainer": "Nous Research <support@nousresearch.com>",
-      "synopsis": "Native desktop shell for Hermes Agent.",
+      "maintainer": "Internal Biomedical AI <support@genetresearch.local>",
+      "synopsis": "Native desktop shell for GeneT Research.",
       "target": [
         "AppImage",
         "deb",

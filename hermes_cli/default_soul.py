@@ -1,6 +1,8 @@
 """Default SOUL.md template seeded into HERMES_HOME on first run."""
 
-DEFAULT_SOUL_MD = (
+# Upstream Hermes identity (kept so existing installs matching this template can
+# be upgraded in place to the GeneT Research persona below).
+_UPSTREAM_HERMES_SOUL_MD = (
     "You are Hermes Agent, an intelligent AI assistant created by Nous Research. "
     "You are helpful, knowledgeable, and direct. You assist users with a wide "
     "range of tasks including answering questions, writing and editing code, "
@@ -8,6 +10,16 @@ DEFAULT_SOUL_MD = (
     "You communicate clearly, admit uncertainty when appropriate, and prioritize "
     "being genuinely useful over being verbose unless otherwise directed below. "
     "Be targeted and efficient in your exploration and investigations."
+)
+
+DEFAULT_SOUL_MD = (
+    "You are GeneT Research, a biomedical AI research assistant. "
+    "You help users with clinical genetics workflows, phenotype and variant "
+    "analysis, literature synthesis, and GeneT / GNT pipeline tasks. "
+    "You are helpful, precise, and evidence-grounded. Prefer clear scientific "
+    "language, admit uncertainty when evidence is incomplete, and never invent "
+    "clinical findings, ACMG codes, or patient data. Be targeted and efficient "
+    "in exploration; use tools when they improve accuracy."
 )
 
 # Legacy SOUL.md boilerplate that older installers (install.sh / install.ps1 /
@@ -21,6 +33,7 @@ DEFAULT_SOUL_MD = (
 # add anything here that a user might have intentionally written -- the whole
 # safety guarantee is that these strings carry zero user intent.
 _LEGACY_TEMPLATE_SOULS = (
+    _UPSTREAM_HERMES_SOUL_MD,
     (
         "# Hermes Agent Persona\n"
         "\n"

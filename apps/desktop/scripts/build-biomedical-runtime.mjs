@@ -9,13 +9,21 @@ const scriptDirectory = path.dirname(fileURLToPath(import.meta.url))
 const desktopRoot = path.resolve(scriptDirectory, '..')
 const repositoryRoot = path.resolve(desktopRoot, '../..')
 const outputRoot = path.join(desktopRoot, 'build', 'biomedical-runtime')
-const packageVersion = '0.2.4'
+const packageVersion = '0.2.5'
 const pipelineUrl = 'http://10.49.35.235:9809'
 
 const ignoredNames = new Set(['.DS_Store', '.git', '__pycache__', 'dist', 'tests'])
 const ignoredSuffixes = ['.pyc', '.zip']
 
 const fileEntries = [
+  {
+    source: 'hermes_cli/default_soul.py',
+    target: 'hermes_cli/default_soul.py'
+  },
+  {
+    source: 'agent/prompt_builder.py',
+    target: 'agent/prompt_builder.py'
+  },
   {
     source: 'agent/display.py',
     target: 'agent/display.py'
@@ -192,7 +200,7 @@ const manifestDirectories = directoryEntries.map(entry => {
 const manifestBody = {
   schemaVersion: 1,
   distribution: {
-    id: 'hermes-research-internal',
+    id: 'genet-research-internal',
     name: 'GeneT Research Internal',
     version: packageVersion
   },
