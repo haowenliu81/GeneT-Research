@@ -137,4 +137,30 @@ describe('installBiomedicalRuntime', () => {
       })
     ).rejects.toThrow('unsafe')
   })
+
+  it('migrates a legacy install marker to the GeneT marker name', async () => {
+    const input = fixture()
+    const options = {
+      ...input,
+      enablePlugin: async () => void 0
+    }
+
+    const first = await installBiomedicalRuntime(options)
+    const legacyPath = path.join(input.hermesHome, '.hermes-research-installed.json')
+    const genetPath = path.join(input.hermesHome, '.genet-research-installed.json')
+
+    expect(first.markerPath).toBe(genetPath)
+    fs.renameSync(genetPath, legacyPath)
+
+    const second = await installBiomedicalRuntime(options)
+
+    expect(second.changed).toBe(true)
+    expect(second.markerPath).toBe(genetPath)
+    expect(fs.existsSync(genetPath)).toBe(true)
+    expect(fs.existsSync(legacyPath)).toBe(false)
+
+    const third = await installBiomedicalRuntime(options)
+
+    expect(third.changed).toBe(false)
+  })
 })

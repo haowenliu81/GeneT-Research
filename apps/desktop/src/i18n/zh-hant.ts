@@ -613,8 +613,8 @@ export const zhHant = defineLocale({
       keepAwakeTitle: '保持電腦喚醒',
       keepAwakeDesc: '阻止本機睡眠，讓長時間或整夜執行持續進行。螢幕仍可變暗。',
       pipelineUrlTitle: 'Pipeline 位址',
-      pipelineUrlDesc:
-        'GeneT / GNT Pipeline 服務來源站，寫入 ~/.hermes/.env 的 GNT_PIPELINE_URL。只填 origin，不要帶 /pipeline/run。',
+      pipelineUrlDesc: configHome =>
+        `GeneT / GNT Pipeline 服務來源站，寫入 ${configHome}/.env 的 GNT_PIPELINE_URL。只填 origin，不要帶 /pipeline/run。`,
       pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
       pipelineUrlSave: '儲存',
       pipelineUrlSaving: '儲存中…',
@@ -2315,7 +2315,7 @@ export const zhHant = defineLocale({
       reject: '拒絕',
       alwaysTitle: '一律允許此指令？',
       alwaysDescription: pattern =>
-        `這會將「${pattern}」模式加入永久允許清單（~/.hermes/config.yaml）。GeneT Research 對類似指令將不再詢問，包括目前工作階段和未來工作階段。`,
+        `這會將「${pattern}」模式加入永久允許清單（config.yaml in your GeneT config directory）。GeneT Research 對類似指令將不再詢問，包括目前工作階段和未來工作階段。`,
       alwaysAllow: '一律允許'
     },
     clarify: {

@@ -29,12 +29,31 @@ function isValidPipelineOrigin(value: string): boolean {
   }
 }
 
+function displayConfigHome(absPath: string): string {
+  const home = (typeof window !== 'undefined' && (window as any).process?.env?.HOME) || ''
+  // Renderer does not reliably have HOME; prefer a simple tilde rewrite from
+  // common absolute prefixes returned by Electron IPC.
+  const normalized = absPath.replaceAll('\\', '/')
+  const match = normalized.match(/^\/Users\/[^/]+(\/.*)?$/) || normalized.match(/^\/home\/[^/]+(\/.*)?$/)
+
+  if (match) {
+    return `~${match[1] || ''}`
+  }
+
+  if (home && normalized.startsWith(home.replaceAll('\\', '/'))) {
+    return `~${normalized.slice(home.length)}`
+  }
+
+  return absPath
+}
+
 export function PipelineUrlPanel() {
   const { t } = useI18n()
   const c = t.settings.config
   const { requestGateway } = useGatewayRequest()
   const [value, setValue] = useState('')
   const [saved, setSaved] = useState('')
+  const [configHome, setConfigHome] = useState('~/.genet')
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
@@ -43,15 +62,20 @@ export function PipelineUrlPanel() {
 
     void (async () => {
       try {
-        // Read ~/.hermes/.env directly from Electron — do not depend on
+        // Read HERMES_HOME/.env directly from Electron — do not depend on
         // Hermes serve /api/env OPTIONAL_ENV_VARS catalog (older agents omit
         // GNT_PIPELINE_URL, so setEnvVar/getEnvVars can look like a no-op).
         const result = await window.hermesDesktop.settings.getPipelineUrl()
         const next = result.value?.trim() || ''
+        const envPath = result.path?.trim() || ''
+        const homeFromEnv = envPath ? envPath.replace(/[/\\]\.env$/i, '') : ''
 
         if (!cancelled) {
           setValue(next)
           setSaved(next)
+          if (homeFromEnv) {
+            setConfigHome(displayConfigHome(homeFromEnv))
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -92,7 +116,10 @@ export function PipelineUrlPanel() {
       const written = await window.hermesDesktop.settings.setPipelineUrl(next)
       setValue(written.value)
       setSaved(written.value)
-      // Ask the live gateway to re-read ~/.hermes/.env into os.environ so
+      if (written.path) {
+        setConfigHome(displayConfigHome(written.path.replace(/[/\\]\.env$/i, '')))
+      }
+      // Ask the live gateway to re-read HERMES_HOME/.env into os.environ so
       // slash workers / tools see the new URL without a full app restart.
       await requestGateway('reload.env').catch(() => undefined)
       notify({
@@ -113,7 +140,7 @@ export function PipelineUrlPanel() {
     <div className="mb-6" data-slot="pipeline-url-panel">
       <SectionHeading icon={Globe} title={c.pipelineUrlTitle} />
       <p className="mb-3 text-[length:var(--conversation-caption-font-size)] text-(--ui-text-tertiary)">
-        {c.pipelineUrlDesc}
+        {c.pipelineUrlDesc(configHome)}
       </p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input

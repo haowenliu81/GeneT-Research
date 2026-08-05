@@ -438,7 +438,7 @@ export interface Translations {
       keepAwakeTitle: string
       keepAwakeDesc: string
       pipelineUrlTitle: string
-      pipelineUrlDesc: string
+      pipelineUrlDesc: (configHome: string) => string
       pipelineUrlPlaceholder: string
       pipelineUrlSave: string
       pipelineUrlSaving: string

@@ -625,8 +625,8 @@ export const ja = defineLocale({
       keepAwakeTitle: 'コンピューターをスリープさせない',
       keepAwakeDesc: '本体のスリープを防ぎ、長時間や夜通しの実行を継続します。画面は暗転できます。',
       pipelineUrlTitle: 'Pipeline URL',
-      pipelineUrlDesc:
-        'GeneT / GNT Pipeline のサービス origin を ~/.hermes/.env の GNT_PIPELINE_URL に保存します。/pipeline/run は含めないでください。',
+      pipelineUrlDesc: configHome =>
+        `GeneT / GNT Pipeline のサービス origin を ${configHome}/.env の GNT_PIPELINE_URL に保存します。/pipeline/run は含めないでください。`,
       pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
       pipelineUrlSave: '保存',
       pipelineUrlSaving: '保存中…',
@@ -2388,7 +2388,7 @@ export const ja = defineLocale({
       reject: '拒否',
       alwaysTitle: 'このコマンドを常に許可しますか？',
       alwaysDescription: pattern =>
-        `これにより "${pattern}" パターンが永続的な許可リスト (~/.hermes/config.yaml) に追加されます。GeneT Research はこのセッションや将来のセッションで、このようなコマンドについて再度尋ねません。`,
+        `これにより "${pattern}" パターンが永続的な許可リスト (config.yaml in your GeneT config directory) に追加されます。GeneT Research はこのセッションや将来のセッションで、このようなコマンドについて再度尋ねません。`,
       alwaysAllow: '常に許可'
     },
     clarify: {

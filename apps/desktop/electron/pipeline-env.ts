@@ -1,7 +1,10 @@
 /**
- * Direct read/write of GNT_PIPELINE_URL in ~/.hermes/.env from the Electron
+ * Direct read/write of GNT_PIPELINE_URL in $HERMES_HOME/.env from the Electron
  * main process. Avoids depending on the Hermes serve `/api/env` catalog, which
  * only lists OPTIONAL_ENV_VARS — older installed agents do not know this key.
+ *
+ * Packaged GeneT defaults HERMES_HOME to ~/.genet; callers should pass the
+ * desktop-resolved home rather than assuming ~/.hermes.
  */
 
 import fs from 'node:fs'

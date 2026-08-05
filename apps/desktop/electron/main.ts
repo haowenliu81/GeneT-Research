@@ -117,6 +117,7 @@ import { createLinkTitleWindow, guardLinkTitleSession, readLinkTitleWindowTitle 
 import { ensureMainWindow } from './main-window-lifecycle'
 import { serializeJsonBody, setJsonRequestHeaders } from './oauth-net-request'
 import { createKeepAwake } from './power-save'
+import { resolveBiomedicalDefaultHermesHome } from './hermes-home'
 import { readPipelineUrl, writePipelineUrl } from './pipeline-env'
 import { decideProfileDeleteAction, profileNameFromDeleteRequest, resolveRouteProfile } from './profile-delete-routing'
 import { RemoteLivenessTracker, RemoteRevalidationCoordinator, revalidateRemoteConnection } from './remote-liveness'
@@ -431,21 +432,21 @@ if (INSTALL_STAMP) {
   )
 }
 
-// HERMES_HOME — the user-facing root for everything Hermes-related. Mirrors
-// scripts/install.ps1's $HermesHome and scripts/install.sh's $HERMES_HOME.
+// HERMES_HOME — the user-facing root for agent config / sessions / skills.
+// Env var name stays HERMES_HOME for Hermes Agent compatibility.
 //
 // Defaults:
-//   Windows: %LOCALAPPDATA%\hermes (matches install.ps1)
-//   macOS / Linux: ~/.hermes (matches install.sh)
+//   Packaged GeneT Research (biomedical): ~/.genet or %LOCALAPPDATA%\genet
+//     (keeps a prior GeneT install under ~/.hermes if its install marker exists)
+//   Other desktop / CLI: ~/.hermes or %LOCALAPPDATA%\hermes (upstream layout)
 //
-// Special case for Windows: if the user has a legacy ~/.hermes directory
-// (e.g., from a prior pip install or a manual setup) AND no
-// %LOCALAPPDATA%\hermes yet, prefer the legacy path so we don't orphan their
-// existing config / sessions / .env. New installs go to %LOCALAPPDATA%.
+// Special case for Windows non-GeneT: if the user has a legacy ~/.hermes
+// directory AND no %LOCALAPPDATA%\hermes yet, prefer the legacy path so we
+// don't orphan their existing config / sessions / .env.
 //
 // HERMES_DESKTOP_USER_DATA_DIR (used by test:desktop:fresh) puts the sandbox
 // HERMES_HOME beneath the throwaway userData dir so a fresh-install run never
-// touches the user's real ~/.hermes / %LOCALAPPDATA%\hermes.
+// touches the user's real home.
 function resolveHermesHome() {
   if (process.env.HERMES_HOME) {
     return normalizeHermesHomeRoot(process.env.HERMES_HOME)
@@ -467,6 +468,15 @@ function resolveHermesHome() {
     if (fromRegistry) {
       return normalizeHermesHomeRoot(fromRegistry)
     }
+  }
+
+  if (IS_BIOMEDICAL_DISTRIBUTION) {
+    return resolveBiomedicalDefaultHermesHome({
+      homeDir: app.getPath('home'),
+      isWindows: IS_WINDOWS,
+      localAppData: process.env.LOCALAPPDATA || null,
+      directoryExists
+    })
   }
 
   if (IS_WINDOWS && process.env.LOCALAPPDATA) {

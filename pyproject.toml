@@ -306,6 +306,7 @@ all = [
 
 [project.scripts]
 hermes = "hermes_cli.main:main"
+genet = "hermes_cli.genet_main:main"
 hermes-agent = "run_agent:main"
 hermes-acp = "acp_adapter.entry:main"
 

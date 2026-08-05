@@ -2,6 +2,8 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { resolveBiomedicalMarkerPaths } from './hermes-home'
+
 interface ManifestFile {
   mode: number
   scope: 'hermes-home' | 'source-root'
@@ -51,8 +53,6 @@ export interface BiomedicalRuntimeInstallResult {
   manifest: BiomedicalRuntimeManifest
   markerPath: string
 }
-
-const MARKER_NAME = '.hermes-research-installed.json'
 
 function sha256(content: Buffer | string): string {
   return crypto.createHash('sha256').update(content).digest('hex')
@@ -322,8 +322,8 @@ export async function installBiomedicalRuntime(
     throw new Error(`Biomedical runtime payload is missing at ${options.payloadRoot}`)
   }
 
-  const markerPath = path.join(options.hermesHome, MARKER_NAME)
-  const marker = readJson(markerPath)
+  const { legacyPath, readPath, writePath: markerPath } = resolveBiomedicalMarkerPaths(options.hermesHome)
+  const marker = readPath ? readJson(readPath) : null
   const filesMatch = manifest.files.every(entry =>
     verifyRegularFile(resolveInside(scopeRoot(entry.scope, options), entry.target), entry.sha256)
   )
@@ -335,6 +335,34 @@ export async function installBiomedicalRuntime(
     directoriesMatch
 
   if (alreadyInstalled) {
+    if (readPath && readPath !== markerPath) {
+      writeAtomic(
+        markerPath,
+        `${JSON.stringify(
+          {
+            schemaVersion: 1,
+            distribution: manifest.distribution,
+            manifestHash: manifest.manifestHash,
+            installedAt: new Date().toISOString(),
+            sourceRoot: path.resolve(options.sourceRoot),
+            migratedFrom: path.basename(readPath)
+          },
+          null,
+          2
+        )}\n`
+      )
+
+      try {
+        fs.unlinkSync(legacyPath)
+      } catch {
+        void 0
+      }
+
+      options.log?.(`[biomedical] migrated install marker to ${markerPath}`)
+
+      return { changed: true, manifest, markerPath }
+    }
+
     return { changed: false, manifest, markerPath }
   }
 
@@ -379,6 +407,14 @@ export async function installBiomedicalRuntime(
       2
     )}\n`
   )
+
+  if (fs.existsSync(legacyPath) && legacyPath !== markerPath) {
+    try {
+      fs.unlinkSync(legacyPath)
+    } catch {
+      void 0
+    }
+  }
 
   options.log?.(`[biomedical] runtime ready; marker written at ${markerPath}`)
 

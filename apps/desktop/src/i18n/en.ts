@@ -527,8 +527,8 @@ export const en: Translations = {
       keepAwakeTitle: 'Keep computer awake',
       keepAwakeDesc: 'Stop this machine from sleeping so long or overnight runs keep going. The display can still dim.',
       pipelineUrlTitle: 'Pipeline URL',
-      pipelineUrlDesc:
-        'GeneT / GNT Pipeline service origin written to ~/.hermes/.env as GNT_PIPELINE_URL. Use the host only — do not include /pipeline/run.',
+      pipelineUrlDesc: configHome =>
+        `GeneT / GNT Pipeline service origin written to ${configHome}/.env as GNT_PIPELINE_URL. Use the host only — do not include /pipeline/run.`,
       pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
       pipelineUrlSave: 'Save',
       pipelineUrlSaving: 'Saving…',
@@ -2468,7 +2468,7 @@ export const en: Translations = {
       reject: 'Reject',
       alwaysTitle: 'Always allow this command?',
       alwaysDescription: pattern =>
-        `This adds the “${pattern}” pattern to your permanent allowlist (~/.hermes/config.yaml). GeneT Research won’t ask again for commands like this — in this session or any future one.`,
+        `This adds the “${pattern}” pattern to your permanent allowlist (config.yaml in your GeneT config directory). GeneT Research won’t ask again for commands like this — in this session or any future one.`,
       alwaysAllow: 'Always allow'
     },
     clarify: {

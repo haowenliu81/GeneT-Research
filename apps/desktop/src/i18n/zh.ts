@@ -724,8 +724,8 @@ export const zh: Translations = {
       keepAwakeTitle: '保持电脑唤醒',
       keepAwakeDesc: '阻止本机休眠，让长时间或通宵运行继续进行。屏幕仍可变暗。',
       pipelineUrlTitle: 'Pipeline 地址',
-      pipelineUrlDesc:
-        'GeneT / GNT Pipeline 服务源站，写入 ~/.hermes/.env 的 GNT_PIPELINE_URL。只填 origin，不要带 /pipeline/run。',
+      pipelineUrlDesc: configHome =>
+        `GeneT / GNT Pipeline 服务源站，写入 ${configHome}/.env 的 GNT_PIPELINE_URL。只填 origin，不要带 /pipeline/run。`,
       pipelineUrlPlaceholder: 'http://10.49.35.235:9809',
       pipelineUrlSave: '保存',
       pipelineUrlSaving: '保存中…',
@@ -2632,7 +2632,7 @@ export const zh: Translations = {
       reject: '拒绝',
       alwaysTitle: '始终允许此命令？',
       alwaysDescription: pattern =>
-        `这会将“${pattern}”模式加入永久允许列表 (~/.hermes/config.yaml)。GeneT Research 对类似命令将不再询问，包括当前会话和未来会话。`,
+        `这会将“${pattern}”模式加入永久允许列表 (config.yaml in your GeneT config directory)。GeneT Research 对类似命令将不再询问，包括当前会话和未来会话。`,
       alwaysAllow: '始终允许'
     },
     clarify: {
