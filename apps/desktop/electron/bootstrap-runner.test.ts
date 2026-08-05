@@ -13,8 +13,10 @@ import {
   installedAgentInstallScript,
   installRefForStamp,
   isPinnedCommit,
+  resolveBundledInstallScript,
   resolveInstallScript,
   resolveMarkerPinnedCommit,
+  resolveOfflineAgentRoot,
   runBootstrap
 } from './bootstrap-runner'
 
@@ -47,6 +49,42 @@ test('runBootstrap bails immediately when the signal is already aborted', async 
     events.some(ev => ev.type === 'failed' && /cancelled/i.test(ev.error)),
     'should emit a cancelled failure event'
   )
+})
+
+test('resolveOfflineAgentRoot requires hermes_cli/main.py under resources/offline-agent', () => {
+  const resources = mkTmpHome()
+
+  try {
+    assert.equal(resolveOfflineAgentRoot(null), null)
+    assert.equal(resolveOfflineAgentRoot(resources), null)
+
+    const offlineRoot = path.join(resources, 'offline-agent')
+    fs.mkdirSync(path.join(offlineRoot, 'hermes_cli'), { recursive: true })
+    assert.equal(resolveOfflineAgentRoot(resources), null)
+
+    fs.writeFileSync(path.join(offlineRoot, 'hermes_cli', 'main.py'), 'print("ok")\n')
+    assert.equal(resolveOfflineAgentRoot(resources), offlineRoot)
+  } finally {
+    fs.rmSync(resources, { recursive: true, force: true })
+  }
+})
+
+test('resolveBundledInstallScript prefers resources/bootstrap over missing paths', () => {
+  const resources = mkTmpHome()
+
+  try {
+    assert.equal(resolveBundledInstallScript(null), null)
+    assert.equal(resolveBundledInstallScript(resources), null)
+
+    const bootstrapDir = path.join(resources, 'bootstrap')
+    fs.mkdirSync(bootstrapDir, { recursive: true })
+    const scriptPath = path.join(bootstrapDir, SCRIPT_NAME)
+    fs.writeFileSync(scriptPath, '#!/bin/sh\necho hi\n')
+
+    assert.equal(resolveBundledInstallScript(resources), scriptPath)
+  } finally {
+    fs.rmSync(resources, { recursive: true, force: true })
+  }
 })
 
 test('installedAgentInstallScript resolves the installer in the agent checkout', () => {

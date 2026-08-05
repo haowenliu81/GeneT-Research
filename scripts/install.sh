@@ -1292,6 +1292,36 @@ EOF
             exit 1
         fi
     else
+        # Offline / packaged GeneT Research: Desktop ships agent source under
+        # resources/offline-agent and sets HERMES_OFFLINE_SOURCE so first launch
+        # does not need GitHub (raw.githubusercontent.com / git clone).
+        if [ -n "${HERMES_OFFLINE_SOURCE:-}" ] && [ -f "${HERMES_OFFLINE_SOURCE}/hermes_cli/main.py" ]; then
+            log_info "Using offline Hermes Agent source at $HERMES_OFFLINE_SOURCE"
+            mkdir -p "$(dirname "$INSTALL_DIR")"
+            rm -rf "$INSTALL_DIR"
+            # Prefer ditto on macOS for resource forks; fall back to cp -R.
+            if command -v ditto >/dev/null 2>&1; then
+                ditto "$HERMES_OFFLINE_SOURCE" "$INSTALL_DIR"
+            else
+                cp -R "$HERMES_OFFLINE_SOURCE" "$INSTALL_DIR"
+            fi
+            (
+                cd "$INSTALL_DIR" || exit 0
+                git init >/dev/null 2>&1 || true
+                git config user.email "hermes-offline@local" >/dev/null 2>&1 || true
+                git config user.name "Hermes Offline" >/dev/null 2>&1 || true
+                git add -A >/dev/null 2>&1 || true
+                git commit -m "offline-agent bootstrap" >/dev/null 2>&1 || true
+            )
+            if [ -f "$INSTALL_DIR/hermes_cli/main.py" ]; then
+                log_success "Offline agent source installed"
+            else
+                log_warn "Offline source copy incomplete; falling back to network install"
+                rm -rf "$INSTALL_DIR"
+            fi
+        fi
+
+        if [ ! -d "$INSTALL_DIR" ]; then
         # Try SSH first (for private repo access), fall back to HTTPS
         # GIT_SSH_COMMAND disables interactive prompts and sets a short timeout
         # so SSH fails fast instead of hanging when no key is configured.
@@ -1308,6 +1338,7 @@ EOF
                 log_error "Failed to clone repository"
                 exit 1
             fi
+        fi
         fi
     fi
 

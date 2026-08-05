@@ -3776,6 +3776,10 @@ async function ensureRuntime(backend) {
       sourceRepoRoot: SOURCE_REPO_ROOT,
       hermesHome: HERMES_HOME,
       logRoot: path.join(HERMES_HOME, 'logs'),
+      // Packaged GeneT builds ship resources/offline-agent + resources/bootstrap.
+      // Without this path, HERMES_OFFLINE_SOURCE is never set and first launch
+      // falls back to GitHub even when the offline tree is inside the zip.
+      resourcesPath: IS_PACKAGED ? process.resourcesPath : undefined,
       abortSignal: bootstrapAbortController.signal,
       onEvent: ev => {
         // Tee every bootstrap event to (a) the desktop log for forensics
