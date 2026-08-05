@@ -380,7 +380,7 @@ export const zh: Translations = {
       advanced: '高级'
     },
     searchPlaceholder: {
-      about: '关于 Hermes Desktop',
+      about: '关于 GeneT Research',
       config: '搜索设置…',
       gateway: '网关连接…',
       keys: '搜索 API 密钥…',
@@ -682,7 +682,7 @@ export const zh: Translations = {
       }
     }),
     about: {
-      heading: 'Hermes Desktop',
+      heading: 'GeneT Research',
       version: value => `版本 ${value}`,
       versionUnavailable: '版本不可用',
       updates: '更新',

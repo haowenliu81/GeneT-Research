@@ -1,10 +1,20 @@
 'use client'
 
-import { useId, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent
+} from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Codicon } from '@/components/ui/codicon'
 import { Dialog, DialogContent, DialogTitle, preventCloseButtonAutoFocus } from '@/components/ui/dialog'
+import { useZoomPan } from '@/components/ui/use-zoom-pan'
 import {
   GNT_EDGE_META,
   GNT_GRAPH_COLUMNS,
@@ -19,6 +29,7 @@ import {
   longestGntGraphChain,
   type NormalizedGntGraph
 } from '@/lib/gnt-graph'
+import { RefreshCw, ZoomIn, ZoomOut } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 
 const NODE_WIDTH = 172
@@ -28,6 +39,81 @@ const ROW_GAP = 22
 const PADDING_X = 32
 const HEADER_HEIGHT = 50
 const MIN_GRAPH_HEIGHT = 270
+const DEFAULT_INLINE_VIEWPORT_HEIGHT = 320
+const MIN_INLINE_VIEWPORT_HEIGHT = 180
+const MAX_INLINE_VIEWPORT_HEIGHT = 900
+const DEFAULT_WINDOW_WIDTH = 1180
+const DEFAULT_WINDOW_HEIGHT = 760
+const MIN_WINDOW_WIDTH = 560
+const MIN_WINDOW_HEIGHT = 420
+
+type WindowRect = { height: number; width: number; x: number; y: number }
+
+type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw'
+
+const RESIZE_HANDLES: Array<{ cursor: string; edge: ResizeEdge; className: string }> = [
+  { className: 'inset-x-3 top-0 h-1.5', cursor: 'ns-resize', edge: 'n' },
+  { className: 'inset-x-3 bottom-0 h-1.5', cursor: 'ns-resize', edge: 's' },
+  { className: 'inset-y-3 left-0 w-1.5', cursor: 'ew-resize', edge: 'w' },
+  { className: 'inset-y-3 right-0 w-1.5', cursor: 'ew-resize', edge: 'e' },
+  { className: 'left-0 top-0 size-3', cursor: 'nwse-resize', edge: 'nw' },
+  { className: 'right-0 top-0 size-3', cursor: 'nesw-resize', edge: 'ne' },
+  { className: 'bottom-0 left-0 size-3', cursor: 'nesw-resize', edge: 'sw' },
+  { className: 'bottom-0 right-0 size-3', cursor: 'nwse-resize', edge: 'se' }
+]
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value))
+}
+
+function defaultWindowRect(): WindowRect {
+  if (typeof window === 'undefined') {
+    return { height: DEFAULT_WINDOW_HEIGHT, width: DEFAULT_WINDOW_WIDTH, x: 40, y: 40 }
+  }
+
+  const width = clamp(Math.round(window.innerWidth * 0.9), MIN_WINDOW_WIDTH, window.innerWidth - 24)
+  const height = clamp(Math.round(window.innerHeight * 0.86), MIN_WINDOW_HEIGHT, window.innerHeight - 24)
+
+  return {
+    height,
+    width,
+    x: Math.max(12, Math.round((window.innerWidth - width) / 2)),
+    y: Math.max(12, Math.round((window.innerHeight - height) / 2))
+  }
+}
+
+function applyResizeDelta(rect: WindowRect, edge: ResizeEdge, dx: number, dy: number): WindowRect {
+  let { x, y, width, height } = rect
+  const maxWidth = typeof window === 'undefined' ? DEFAULT_WINDOW_WIDTH : window.innerWidth - 16
+  const maxHeight = typeof window === 'undefined' ? DEFAULT_WINDOW_HEIGHT : window.innerHeight - 16
+
+  if (edge.includes('e')) {
+    width = clamp(Math.round(width + dx), MIN_WINDOW_WIDTH, maxWidth - x)
+  }
+
+  if (edge.includes('s')) {
+    height = clamp(Math.round(height + dy), MIN_WINDOW_HEIGHT, maxHeight - y)
+  }
+
+  if (edge.includes('w')) {
+    const nextWidth = clamp(Math.round(width - dx), MIN_WINDOW_WIDTH, width + x - 8)
+    x += width - nextWidth
+    width = nextWidth
+  }
+
+  if (edge.includes('n')) {
+    const nextHeight = clamp(Math.round(height - dy), MIN_WINDOW_HEIGHT, height + y - 8)
+    y += height - nextHeight
+    height = nextHeight
+  }
+
+  return {
+    height,
+    width,
+    x: clamp(x, 8, Math.max(8, (typeof window === 'undefined' ? DEFAULT_WINDOW_WIDTH : window.innerWidth) - width - 8)),
+    y: clamp(y, 8, Math.max(8, (typeof window === 'undefined' ? DEFAULT_WINDOW_HEIGHT : window.innerHeight) - height - 8))
+  }
+}
 
 type PositionedNode = GntGraphNode & {
   x: number
@@ -237,7 +323,7 @@ function GraphDetails({
   )
 }
 
-function GraphViewport({
+function GraphSvg({
   activeEdgeKeys,
   activeNodeIds,
   graph,
@@ -265,134 +351,324 @@ function GraphViewport({
   const edgeTypes = [...new Set(graph.edges.map(edge => edge.type))]
 
   return (
-    <div
-      className="max-h-[28rem] min-h-64 overflow-auto bg-[radial-gradient(circle_at_top,color-mix(in_srgb,var(--dt-accent)_5%,transparent),transparent_45%)]"
-      data-slot="gnt-graph-viewport"
+    <svg
+      aria-label={`动态知识图，${graph.nodes.length} 个节点，${graph.edges.length} 条关系`}
+      className="block"
+      height={layout.height}
+      onClick={onBackgroundClick}
+      role="img"
+      viewBox={`0 0 ${layout.width} ${layout.height}`}
+      width={layout.width}
     >
-      <svg
-        aria-label={`动态知识图，${graph.nodes.length} 个节点，${graph.edges.length} 条关系`}
-        className="block min-h-full"
-        height={layout.height}
-        onClick={onBackgroundClick}
-        role="img"
-        viewBox={`0 0 ${layout.width} ${layout.height}`}
-        width={layout.width}
-      >
-        <defs>
-          {edgeTypes.map(type => {
-            const markerId = `${markerPrefix}-${type.replace(/[^a-z0-9_-]/gi, '-')}`
+      <defs>
+        {edgeTypes.map(type => {
+          const markerId = `${markerPrefix}-${type.replace(/[^a-z0-9_-]/gi, '-')}`
 
-            return (
-              <marker
-                id={markerId}
-                key={type}
-                markerHeight="7"
-                markerUnits="strokeWidth"
-                markerWidth="7"
-                orient="auto"
-                refX="6"
-                refY="3.5"
-                viewBox="0 0 7 7"
-              >
-                <path d="M 0 0 L 7 3.5 L 0 7 z" fill={GNT_EDGE_META[type]?.color || '#94a3b8'} />
-              </marker>
-            )
-          })}
-        </defs>
+          return (
+            <marker
+              id={markerId}
+              key={type}
+              markerHeight="7"
+              markerUnits="strokeWidth"
+              markerWidth="7"
+              orient="auto"
+              refX="6"
+              refY="3.5"
+              viewBox="0 0 7 7"
+            >
+              <path d="M 0 0 L 7 3.5 L 0 7 z" fill={GNT_EDGE_META[type]?.color || '#94a3b8'} />
+            </marker>
+          )
+        })}
+      </defs>
 
-        {layout.columnLabels.map(column => (
-          <text
-            className="fill-(--ui-text-tertiary) text-[11px] font-medium"
-            key={column.label}
-            textAnchor="middle"
-            x={column.x}
-            y={24}
+      {layout.columnLabels.map(column => (
+        <text
+          className="fill-(--ui-text-tertiary) text-[11px] font-medium"
+          key={column.label}
+          textAnchor="middle"
+          x={column.x}
+          y={24}
+        >
+          {column.label}
+        </text>
+      ))}
+
+      {graph.edges.map(edge => {
+        const source = layout.nodesById[edge.src]
+        const target = layout.nodesById[edge.dst]
+
+        if (!source || !target) {
+          return null
+        }
+
+        const key = gntGraphEdgeKey(edge)
+        const active = !activeEdgeKeys || activeEdgeKeys.has(key)
+        const selected = selectedEdge != null && gntGraphEdgeKey(selectedEdge) === key
+        const color = GNT_EDGE_META[edge.type]?.color || '#94a3b8'
+        const d = edgePath(source, target)
+        const markerId = `${markerPrefix}-${edge.type.replace(/[^a-z0-9_-]/gi, '-')}`
+
+        return (
+          <g
+            className={cn('cursor-pointer transition-opacity', active ? 'opacity-90' : 'opacity-[0.12]')}
+            data-edge-key={key}
+            key={key}
+            onClick={event => {
+              event.stopPropagation()
+              onEdgeClick(edge)
+            }}
+            onPointerDown={event => event.stopPropagation()}
           >
-            {column.label}
-          </text>
-        ))}
+            <title>{gntGraphEdgeLabel(edge)}</title>
+            <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
+            <path
+              d={d}
+              fill="none"
+              markerEnd={`url(#${markerId})`}
+              stroke={color}
+              strokeLinecap="round"
+              strokeWidth={selected ? 3.2 : active ? 2.2 : 1.4}
+            />
+          </g>
+        )
+      })}
 
-        {graph.edges.map(edge => {
-          const source = layout.nodesById[edge.src]
-          const target = layout.nodesById[edge.dst]
+      {layout.nodes.map(node => {
+        const colors = GNT_NODE_COLORS[node.type] || { fill: '#f1f5f9', stroke: '#64748b' }
+        const active = !activeNodeIds || activeNodeIds.has(node.id)
+        const selected = selectedNode?.id === node.id
 
-          if (!source || !target) {
-            return null
-          }
+        return (
+          <g
+            className={cn('cursor-pointer transition-opacity', active ? 'opacity-100' : 'opacity-[0.18]')}
+            data-node-id={node.id}
+            key={node.id}
+            onClick={event => {
+              event.stopPropagation()
+              onNodeClick(node)
+            }}
+            onDoubleClick={event => {
+              event.stopPropagation()
+              onNodeDoubleClick(node)
+            }}
+            onPointerDown={event => event.stopPropagation()}
+            role="button"
+            tabIndex={0}
+          >
+            <title>{`${nodeTypeLabel(node.type)}: ${node.label}`}</title>
+            <rect
+              fill={colors.fill}
+              height={NODE_HEIGHT}
+              rx="12"
+              stroke={colors.stroke}
+              strokeWidth={selected ? 3 : 1.7}
+              width={NODE_WIDTH}
+              x={node.x}
+              y={node.y}
+            />
+            <text fill={colors.stroke} fontSize="10" fontWeight="600" x={node.x + 13} y={node.y + 19}>
+              {nodeTypeLabel(node.type)}
+            </text>
+            <text fill="#172033" fontSize="12.5" fontWeight="500" x={node.x + 13} y={node.y + 39}>
+              {shortLabel(node.label)}
+            </text>
+          </g>
+        )
+      })}
+    </svg>
+  )
+}
 
-          const key = gntGraphEdgeKey(edge)
-          const active = !activeEdgeKeys || activeEdgeKeys.has(key)
-          const selected = selectedEdge != null && gntGraphEdgeKey(selectedEdge) === key
-          const color = GNT_EDGE_META[edge.type]?.color || '#94a3b8'
-          const d = edgePath(source, target)
-          const markerId = `${markerPrefix}-${edge.type.replace(/[^a-z0-9_-]/gi, '-')}`
+function ContentZoomToolbar({
+  onReset,
+  onZoomIn,
+  onZoomOut,
+  scale
+}: {
+  onReset: () => void
+  onZoomIn: () => void
+  onZoomOut: () => void
+  scale: number
+}) {
+  return (
+    <div
+      className="pointer-events-auto absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-0.5 rounded-full border border-(--ui-stroke-secondary) bg-background/90 p-1 shadow-sm backdrop-blur"
+      data-slot="gnt-graph-content-zoom"
+      onPointerDown={event => event.stopPropagation()}
+    >
+      <Button
+        aria-label="缩小图谱内容"
+        className="size-7 rounded-full"
+        onClick={onZoomOut}
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+      >
+        <ZoomOut className="size-3.5" />
+      </Button>
+      <button
+        aria-label="适配全貌"
+        className="min-w-11 rounded-full px-1.5 text-center font-mono text-[0.62rem] text-(--ui-text-tertiary) hover:bg-(--chrome-action-hover) hover:text-foreground"
+        onClick={onReset}
+        title="适配全貌"
+        type="button"
+      >
+        {Math.round(scale * 100)}%
+      </button>
+      <Button
+        aria-label="放大图谱内容"
+        className="size-7 rounded-full"
+        onClick={onZoomIn}
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+      >
+        <ZoomIn className="size-3.5" />
+      </Button>
+      <Button
+        aria-label="适配图谱全貌"
+        className="size-7 rounded-full"
+        onClick={onReset}
+        size="icon-xs"
+        type="button"
+        variant="ghost"
+      >
+        <RefreshCw className="size-3.5" />
+      </Button>
+    </div>
+  )
+}
 
-          return (
-            <g
-              className={cn('cursor-pointer transition-opacity', active ? 'opacity-90' : 'opacity-[0.12]')}
-              data-edge-key={key}
-              key={key}
-              onClick={event => {
-                event.stopPropagation()
-                onEdgeClick(edge)
-              }}
-            >
-              <title>{gntGraphEdgeLabel(edge)}</title>
-              <path d={d} fill="none" stroke="transparent" strokeWidth="14" />
-              <path
-                d={d}
-                fill="none"
-                markerEnd={`url(#${markerId})`}
-                stroke={color}
-                strokeLinecap="round"
-                strokeWidth={selected ? 3.2 : active ? 2.2 : 1.4}
-              />
-            </g>
-          )
-        })}
+function GraphViewport({
+  activeEdgeKeys,
+  activeNodeIds,
+  className,
+  fill,
+  graph,
+  layout,
+  markerPrefix,
+  onBackgroundClick,
+  onEdgeClick,
+  onNodeClick,
+  onNodeDoubleClick,
+  selectedEdge,
+  selectedNode,
+  style
+}: {
+  activeEdgeKeys: Set<string> | null
+  activeNodeIds: Set<string> | null
+  className?: string
+  fill?: boolean
+  graph: NormalizedGntGraph
+  layout: GraphLayout
+  markerPrefix: string
+  onBackgroundClick: () => void
+  onEdgeClick: (edge: GntGraphEdge) => void
+  onNodeClick: (node: GntGraphNode) => void
+  onNodeDoubleClick: (node: GntGraphNode) => void
+  selectedEdge: GntGraphEdge | null
+  selectedNode: GntGraphNode | null
+  style?: CSSProperties
+}) {
+  const surfaceRef = useRef<HTMLDivElement>(null)
+  const fittedKeyRef = useRef<string | null>(null)
+  const { fitToView, panning, scale, stageProps, style: transformStyle, zoomIn, zoomOut } = useZoomPan()
 
-        {layout.nodes.map(node => {
-          const colors = GNT_NODE_COLORS[node.type] || { fill: '#f1f5f9', stroke: '#64748b' }
-          const active = !activeNodeIds || activeNodeIds.has(node.id)
-          const selected = selectedNode?.id === node.id
+  const layoutKey = `${layout.width}x${layout.height}:${graph.nodes.length}:${graph.edges.length}`
 
-          return (
-            <g
-              className={cn('cursor-pointer transition-opacity', active ? 'opacity-100' : 'opacity-[0.18]')}
-              data-node-id={node.id}
-              key={node.id}
-              onClick={event => {
-                event.stopPropagation()
-                onNodeClick(node)
-              }}
-              onDoubleClick={event => {
-                event.stopPropagation()
-                onNodeDoubleClick(node)
-              }}
-              role="button"
-              tabIndex={0}
-            >
-              <title>{`${nodeTypeLabel(node.type)}: ${node.label}`}</title>
-              <rect
-                fill={colors.fill}
-                height={NODE_HEIGHT}
-                rx="12"
-                stroke={colors.stroke}
-                strokeWidth={selected ? 3 : 1.7}
-                width={NODE_WIDTH}
-                x={node.x}
-                y={node.y}
-              />
-              <text fill={colors.stroke} fontSize="10" fontWeight="600" x={node.x + 13} y={node.y + 19}>
-                {nodeTypeLabel(node.type)}
-              </text>
-              <text fill="#172033" fontSize="12.5" fontWeight="500" x={node.x + 13} y={node.y + 39}>
-                {shortLabel(node.label)}
-              </text>
-            </g>
-          )
-        })}
-      </svg>
+  const applyFit = useCallback(() => {
+    const el = surfaceRef.current
+
+    if (!el) {
+      return false
+    }
+
+    const rect = el.getBoundingClientRect()
+
+    if (rect.width < 8 || rect.height < 8) {
+      return false
+    }
+
+    fitToView(layout.width, layout.height, Math.max(8, rect.width - 24), Math.max(8, rect.height - 24))
+    fittedKeyRef.current = layoutKey
+
+    return true
+  }, [fitToView, layout.height, layout.width, layoutKey])
+
+  useEffect(() => {
+    fittedKeyRef.current = null
+  }, [layoutKey])
+
+  useEffect(() => {
+    const el = surfaceRef.current
+
+    if (!el) {
+      return
+    }
+
+    const tryFit = () => {
+      if (fittedKeyRef.current === layoutKey) {
+        return
+      }
+
+      applyFit()
+    }
+
+    tryFit()
+
+    if (typeof ResizeObserver === 'undefined') {
+      return
+    }
+
+    const observer = new ResizeObserver(() => tryFit())
+    observer.observe(el)
+
+    return () => observer.disconnect()
+  }, [applyFit, layoutKey])
+
+  const svg = (
+    <GraphSvg
+      activeEdgeKeys={activeEdgeKeys}
+      activeNodeIds={activeNodeIds}
+      graph={graph}
+      layout={layout}
+      markerPrefix={markerPrefix}
+      onBackgroundClick={onBackgroundClick}
+      onEdgeClick={onEdgeClick}
+      onNodeClick={onNodeClick}
+      onNodeDoubleClick={onNodeDoubleClick}
+      selectedEdge={selectedEdge}
+      selectedNode={selectedNode}
+    />
+  )
+
+  return (
+    <div
+      className={cn(
+        'relative overflow-hidden bg-[radial-gradient(circle_at_top,color-mix(in_srgb,var(--dt-accent)_5%,transparent),transparent_45%)]',
+        fill ? 'h-full min-h-0' : 'min-h-64',
+        className
+      )}
+      data-slot="gnt-graph-viewport"
+      data-zoom={scale.toFixed(2)}
+      ref={surfaceRef}
+      style={style}
+    >
+      <div
+        className={cn(
+          'absolute inset-0 touch-none select-none overflow-hidden',
+          panning ? 'cursor-grabbing' : 'cursor-grab'
+        )}
+        {...stageProps}
+      >
+        <div className="flex min-h-full min-w-full items-center justify-center p-3">
+          <div className="origin-center will-change-transform" style={transformStyle}>
+            {svg}
+          </div>
+        </div>
+      </div>
+      <ContentZoomToolbar onReset={() => void applyFit()} onZoomIn={zoomIn} onZoomOut={zoomOut} scale={scale} />
     </div>
   )
 }
@@ -405,6 +681,17 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
   const [selectedNode, setSelectedNode] = useState<GntGraphNode | null>(null)
   const [selectedEdge, setSelectedEdge] = useState<GntGraphEdge | null>(null)
   const [fullscreen, setFullscreen] = useState(false)
+  const [viewportHeight, setViewportHeight] = useState(DEFAULT_INLINE_VIEWPORT_HEIGHT)
+  const [windowRect, setWindowRect] = useState<WindowRect>(defaultWindowRect)
+  const [resizingEdge, setResizingEdge] = useState<ResizeEdge | null>(null)
+
+  useEffect(() => {
+    if (!fullscreen) {
+      return
+    }
+
+    setWindowRect(defaultWindowRect())
+  }, [fullscreen])
 
   const pathEdgeKeys = useMemo(() => new Set(gntGraphPathEdges(graph, pathIds).map(gntGraphEdgeKey)), [graph, pathIds])
 
@@ -470,6 +757,50 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
     setPathIds(longestGntGraphChain(graph, start.id))
   }
 
+  const startInlineResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    const startY = event.clientY
+    const startHeight = viewportHeight
+
+    const onMove = (move: PointerEvent) => {
+      setViewportHeight(
+        clamp(
+          Math.round(startHeight + (move.clientY - startY)),
+          MIN_INLINE_VIEWPORT_HEIGHT,
+          Math.min(MAX_INLINE_VIEWPORT_HEIGHT, Math.round(window.innerHeight * 0.75))
+        )
+      )
+    }
+
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp, { once: true })
+  }, [viewportHeight])
+
+  const startWindowResize = useCallback((edge: ResizeEdge, event: ReactPointerEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    event.stopPropagation()
+    const startX = event.clientX
+    const startY = event.clientY
+    const startRect = windowRect
+    setResizingEdge(edge)
+
+    const onMove = (move: PointerEvent) => {
+      setWindowRect(applyResizeDelta(startRect, edge, move.clientX - startX, move.clientY - startY))
+    }
+
+    const onUp = () => {
+      setResizingEdge(null)
+      window.removeEventListener('pointermove', onMove)
+    }
+
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp, { once: true })
+  }, [windowRect])
+
   const viewportProps = {
     activeEdgeKeys,
     activeNodeIds,
@@ -499,7 +830,7 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
           <div>
             <h4 className="text-[0.68rem] font-semibold text-foreground">动态知识图</h4>
             <p className="mt-0.5 text-[0.57rem] text-(--ui-text-tertiary)">
-              单击查看邻域，双击节点展开推理路径；数据来自 Pipeline 完整结果。
+              首次展示自适应全貌；滚轮缩放、拖拽空白处平移；也可打开更大的缩放窗口。
             </p>
           </div>
           <div className="flex items-center gap-1">
@@ -529,7 +860,7 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
               variant="outline"
             >
               <Codicon name="screen-full" size="0.65rem" />
-              全屏
+              缩放窗口
             </Button>
           </div>
         </div>
@@ -537,7 +868,18 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
         <div className="border-b border-(--ui-stroke-tertiary) px-3 py-2">
           <GraphLegend edges={graph.edges} />
         </div>
-        <GraphViewport {...viewportProps} />
+        <GraphViewport {...viewportProps} style={{ height: viewportHeight }} />
+        <div
+          aria-label="调整知识图高度"
+          className="group/sash relative h-2 cursor-row-resize border-t border-(--ui-stroke-tertiary) bg-(--ui-bg-secondary)/25"
+          data-slot="gnt-graph-height-sash"
+          onDoubleClick={() => setViewportHeight(DEFAULT_INLINE_VIEWPORT_HEIGHT)}
+          onPointerDown={startInlineResize}
+          role="separator"
+          title="拖拽调整高度"
+        >
+          <div className="absolute inset-x-1/3 top-1/2 h-0.5 -translate-y-1/2 rounded-full bg-(--ui-stroke-secondary)/70 transition-colors group-hover/sash:bg-(--ui-stroke-secondary)" />
+        </div>
         <GraphDetails graph={graph} pathIds={pathIds} selectedEdge={selectedEdge} selectedNode={selectedNode} />
         {(graph.omittedNodes > 0 || graph.omittedEdges > 0) && (
           <p className="border-t border-(--ui-stroke-tertiary) px-3 py-1.5 text-[0.54rem] text-(--ui-text-tertiary)">
@@ -548,17 +890,47 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
 
       <Dialog onOpenChange={setFullscreen} open={fullscreen}>
         <DialogContent
-          className="grid h-[min(92vh,940px)] w-[min(96vw,1500px)] max-w-none grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
+          className={cn(
+            'left-0 top-0 max-h-none max-w-none translate-x-0 translate-y-0 grid grid-rows-[auto_auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0',
+            resizingEdge && 'select-none duration-0 data-[state=open]:zoom-in-100'
+          )}
           onOpenAutoFocus={preventCloseButtonAutoFocus}
+          style={{
+            height: windowRect.height,
+            left: windowRect.x,
+            top: windowRect.y,
+            width: windowRect.width
+          }}
         >
-          <DialogTitle className="px-4 pb-2 pt-3.5">GNT 动态知识图</DialogTitle>
+          <DialogTitle className="px-4 pb-2 pr-12 pt-3.5">
+            GNT 动态知识图
+            <span className="ml-2 text-[0.58rem] font-normal text-(--ui-text-tertiary)">
+              滚轮缩放内容 · 拖拽空白处平移 · 边角调整窗口大小
+            </span>
+          </DialogTitle>
           <div className="border-y border-(--ui-stroke-tertiary) px-4 py-2">
             <GraphLegend edges={graph.edges} />
           </div>
-          <div className="min-h-0 overflow-auto">
-            <GraphViewport {...viewportProps} />
+          <div className="min-h-0 overflow-hidden">
+            <GraphViewport {...viewportProps} fill />
           </div>
           <GraphDetails graph={graph} pathIds={pathIds} selectedEdge={selectedEdge} selectedNode={selectedNode} />
+          {RESIZE_HANDLES.map(handle => (
+            <div
+              aria-hidden
+              className={cn('absolute z-30 touch-none', handle.className)}
+              data-resize-edge={handle.edge}
+              data-slot="gnt-graph-window-resize"
+              key={handle.edge}
+              onPointerDown={event => startWindowResize(handle.edge, event)}
+              style={{ cursor: handle.cursor }}
+            />
+          ))}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute bottom-1.5 right-1.5 size-3 rounded-sm border-b-2 border-r-2 border-(--ui-stroke-secondary)/80"
+            data-slot="gnt-graph-window-resize-affordance"
+          />
         </DialogContent>
       </Dialog>
     </>

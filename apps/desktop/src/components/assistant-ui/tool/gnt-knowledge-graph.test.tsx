@@ -1,7 +1,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { normalizeGntGraph } from '@/lib/gnt-graph'
+import { computeFitScale } from '@/components/ui/use-zoom-pan'
 
 import { GntKnowledgeGraph } from './gnt-knowledge-graph'
 
@@ -30,7 +31,45 @@ const graph = normalizeGntGraph({
 })
 
 describe('GntKnowledgeGraph', () => {
-  afterEach(cleanup)
+  beforeEach(() => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        callback: ResizeObserverCallback
+
+        constructor(callback: ResizeObserverCallback) {
+          this.callback = callback
+        }
+
+        observe(target: Element) {
+          Object.defineProperty(target, 'getBoundingClientRect', {
+            configurable: true,
+            value: () => ({
+              width: 400,
+              height: 320,
+              top: 0,
+              left: 0,
+              bottom: 320,
+              right: 400,
+              x: 0,
+              y: 0,
+              toJSON: () => ({})
+            })
+          })
+          this.callback([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver)
+        }
+
+        unobserve() {}
+
+        disconnect() {}
+      }
+    )
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
 
   it('renders the complete node and edge structure', () => {
     const view = render(<GntKnowledgeGraph graph={graph} />)
@@ -62,5 +101,34 @@ describe('GntKnowledgeGraph', () => {
     fireEvent.click(edge!)
     expect(view.getAllByText('基因–疾病效度 · Strong').length).toBeGreaterThan(1)
     expect(view.getByText('confidence.classification.value')).toBeTruthy()
+  })
+
+  it('makes the inline viewport zoomable and auto-fits the full graph on first paint', () => {
+    const view = render(<GntKnowledgeGraph graph={graph} />)
+    const viewport = view.container.querySelector('[data-slot="gnt-graph-viewport"]')
+
+    expect(viewport).toBeTruthy()
+    expect(view.container.querySelector('[data-slot="gnt-graph-content-zoom"]')).toBeTruthy()
+    expect(view.getByLabelText('放大图谱内容')).toBeTruthy()
+    expect(view.getByLabelText('缩小图谱内容')).toBeTruthy()
+    expect(view.getByLabelText('适配图谱全貌')).toBeTruthy()
+
+    // Graph layout is wider than the 400px mock viewport, so first paint must shrink.
+    const zoom = Number(viewport!.getAttribute('data-zoom'))
+    expect(zoom).toBeGreaterThan(0)
+    expect(zoom).toBeLessThan(1)
+    expect(computeFitScale(1076, 270, 376, 296)).toBeCloseTo(zoom, 2)
+  })
+
+  it('exposes content zoom controls in the resizable graph window', () => {
+    const view = render(<GntKnowledgeGraph graph={graph} />)
+
+    expect(view.getByLabelText('调整知识图高度')).toBeTruthy()
+    fireEvent.click(view.getByRole('button', { name: /缩放窗口/ }))
+    expect(view.getByText(/滚轮缩放内容/)).toBeTruthy()
+    expect(view.container.ownerDocument.querySelectorAll('[data-slot="gnt-graph-window-resize"]')).toHaveLength(8)
+    expect(view.container.ownerDocument.querySelectorAll('[data-slot="gnt-graph-content-zoom"]').length).toBeGreaterThan(
+      0
+    )
   })
 })

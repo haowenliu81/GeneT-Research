@@ -22,6 +22,21 @@ const BUTTON_STEP = 1.25
 
 const clamp = (scale: number) => Math.min(MAX_SCALE, Math.max(MIN_SCALE, scale))
 
+/** Compute a scale that fits content into the viewport with optional padding. */
+export function computeFitScale(
+  contentWidth: number,
+  contentHeight: number,
+  viewportWidth: number,
+  viewportHeight: number,
+  padding = 0.92
+): number {
+  if (contentWidth <= 0 || contentHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) {
+    return 1
+  }
+
+  return clamp(Math.min(viewportWidth / contentWidth, viewportHeight / contentHeight) * padding)
+}
+
 /**
  * Headless pan/zoom transform. Wheel zooms toward the cursor, drag pans, buttons
  * zoom toward centre. Returns the transform style plus the surface handlers, so
@@ -91,11 +106,27 @@ export function useZoomPan() {
   const zoomIn = useCallback(() => zoomAt(BUTTON_STEP), [zoomAt])
   const zoomOut = useCallback(() => zoomAt(1 / BUTTON_STEP), [zoomAt])
 
+  const fitToView = useCallback(
+    (
+      contentWidth: number,
+      contentHeight: number,
+      viewportWidth: number,
+      viewportHeight: number,
+      padding = 0.92
+    ) => {
+      const scale = computeFitScale(contentWidth, contentHeight, viewportWidth, viewportHeight, padding)
+      setTransform({ scale, x: 0, y: 0 })
+      return scale
+    },
+    []
+  )
+
   const style: CSSProperties = {
     transform: `translate(${transform.x}px, ${transform.y}px) scale(${transform.scale})`
   }
 
   return {
+    fitToView,
     panning,
     reset,
     scale: transform.scale,
