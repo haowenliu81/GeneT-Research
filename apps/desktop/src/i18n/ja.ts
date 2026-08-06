@@ -607,7 +607,30 @@ export const ja = defineLocale({
       justNow: 'たった今',
       minAgo: count => `${count} 分前`,
       hoursAgo: count => `${count} 時間前`,
-      daysAgo: count => `${count} 日前`
+      daysAgo: count => `${count} 日前`,
+      dangerZone: '危険ゾーン',
+      checkingInstalled: 'インストール内容を確認中…',
+      confirmUninstall: 'アンインストールの確認',
+      confirmRemoves: consequence => `${consequence} を削除します。この操作は元に戻せません。`,
+      appPathLabel: path => `アプリ: ${path}`,
+      yesUninstall: 'アンインストールする',
+      uninstalling: 'アンインストール中…',
+      cancel: 'キャンセル',
+      uninstallTitle: 'GeneT Research をアンインストール',
+      uninstallIntro:
+        '削除する範囲を選んでください。完了のためにアプリは終了します。いつでもインストーラーから再インストールできます。',
+      uninstallFailed: 'アンインストールを開始できませんでした。',
+      modeGuiTitle: 'チャット GUI のみアンインストール',
+      modeGuiDesc: 'このデスクトップアプリを削除します。GeneT エージェント、設定、チャットは残ります。',
+      modeGuiConsequence: 'デスクトップ Chat GUI（このアプリとそのデータ）',
+      modeLiteTitle: 'GUI とエージェントを削除（データは保持）',
+      modeLiteDesc:
+        'アプリと GeneT エージェントを削除しますが、再インストール用に設定・チャット・シークレットは残します。',
+      modeLiteConsequence: 'Chat GUI と GeneT エージェント（設定・チャット・シークレットは保持）',
+      modeFullTitle: 'すべてアンインストール',
+      modeFullDesc: 'アプリ、エージェント、ユーザーデータ（設定・チャット・スケジュール・シークレット・ログ）をすべて削除します。',
+      modeFullConsequence:
+        'すべて — Chat GUI、GeneT エージェント、および設定・チャット・シークレット・ログ'
     },
     config: {
       none: 'なし',

@@ -421,6 +421,26 @@ export interface Translations {
       minAgo: (count: number) => string
       hoursAgo: (count: number) => string
       daysAgo: (count: number) => string
+      dangerZone: string
+      checkingInstalled: string
+      confirmUninstall: string
+      confirmRemoves: (consequence: string) => string
+      appPathLabel: (path: string) => string
+      yesUninstall: string
+      uninstalling: string
+      cancel: string
+      uninstallTitle: string
+      uninstallIntro: string
+      uninstallFailed: string
+      modeGuiTitle: string
+      modeGuiDesc: string
+      modeGuiConsequence: string
+      modeLiteTitle: string
+      modeLiteDesc: string
+      modeLiteConsequence: string
+      modeFullTitle: string
+      modeFullDesc: string
+      modeFullConsequence: string
     }
     config: {
       none: string

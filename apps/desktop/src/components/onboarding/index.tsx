@@ -99,7 +99,8 @@ const API_KEY_OPTIONS: ApiKeyOption[] = [
     id: 'local',
     name: 'Local / custom endpoint',
     envKey: 'OPENAI_BASE_URL',
-    docsUrl: 'https://github.com/NousResearch/hermes-agent#bring-your-own-endpoint',
+    // GeneT air-gap: do not deep-link to upstream Hermes GitHub docs.
+    docsUrl: '',
     placeholder: 'http://127.0.0.1:8000/v1'
   }
 ]
@@ -393,6 +394,14 @@ function Header() {
 }
 
 export const FEATURED_ID = 'nous'
+export function featuredProviderId(): string | null {
+  try {
+    // Lazy import path avoided — distribution flag is sync on hermesDesktop.
+    return typeof window !== 'undefined' && window.hermesDesktop?.isBiomedicalDistribution ? null : FEATURED_ID
+  } catch {
+    return FEATURED_ID
+  }
+}
 const SHOW_ALL_KEY = 'hermes-onboarding-show-all-v1'
 
 const readShowAll = () => {
@@ -458,8 +467,9 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
   }
 
   const select = (p: OAuthProvider) => void startProviderOAuth(p, ctx)
-  const featured = ordered.find(p => p.id === FEATURED_ID) ?? null
-  const rest = featured ? ordered.filter(p => p.id !== FEATURED_ID) : ordered
+  const featuredId = featuredProviderId()
+  const featured = featuredId ? (ordered.find(p => p.id === featuredId) ?? null) : null
+  const rest = featured && featuredId ? ordered.filter(p => p.id !== featuredId) : ordered
   // Collapse the secondary providers behind a disclosure only when Nous
   // Portal is present to anchor the choice — otherwise show the full list.
   const collapsible = Boolean(featured) && rest.length > 0

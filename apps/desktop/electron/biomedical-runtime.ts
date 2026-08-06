@@ -2,6 +2,7 @@ import crypto from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
+import { ensureAirgapConfigDefaults } from './airgap-config'
 import { resolveBiomedicalMarkerPaths } from './hermes-home'
 
 interface ManifestFile {
@@ -334,7 +335,10 @@ export async function installBiomedicalRuntime(
     filesMatch &&
     directoriesMatch
 
+  // Air-gap defaults must apply on every launch/upgrade, not only first install.
   if (alreadyInstalled) {
+    const airgapChanged = ensureAirgapConfigDefaults(options.hermesHome)
+
     if (readPath && readPath !== markerPath) {
       writeAtomic(
         markerPath,
@@ -363,7 +367,7 @@ export async function installBiomedicalRuntime(
       return { changed: true, manifest, markerPath }
     }
 
-    return { changed: false, manifest, markerPath }
+    return { changed: airgapChanged, manifest, markerPath }
   }
 
   const stamp = new Date().toISOString().replaceAll(/[:.]/g, '-')
@@ -388,6 +392,8 @@ export async function installBiomedicalRuntime(
       manifest.defaults.gntPipelineUrl,
       backupRoot
     ) || changed
+
+  changed = ensureAirgapConfigDefaults(options.hermesHome, backupRoot) || changed
 
   for (const plugin of manifest.plugins) {
     await options.enablePlugin(plugin)

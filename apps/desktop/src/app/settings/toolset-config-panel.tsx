@@ -18,6 +18,7 @@ import {
   startOAuthLogin
 } from '@/hermes'
 import { useI18n } from '@/i18n'
+import { isBiomedicalDistribution } from '@/lib/distribution'
 import { Check, Loader2, Save, Terminal } from '@/lib/icons'
 import { cn } from '@/lib/utils'
 import { upsertDesktopActionTask } from '@/store/activity'
@@ -571,6 +572,15 @@ export function ToolsetConfigPanel({ toolset, onConfiguredChange }: ToolsetConfi
         // keys are written but the backend won't activate until the user
         // signs in (the CLI runs this gate inline; the GUI surfaces it as a
         // sign-in action). Reuses the existing Nous Portal device-code flow.
+        if (isBiomedicalDistribution()) {
+          notifyError(
+            new Error('Nous Portal tools are disabled in GeneT Research.'),
+            copy.failedSelect(provider.name)
+          )
+
+          return
+        }
+
         notify({
           kind: 'warning',
           title: copy.nousAuthNeededTitle,

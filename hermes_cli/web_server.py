@@ -2477,83 +2477,6 @@ async def fs_default_cwd():
     return {"cwd": cwd, "branch": _fs_git_branch(cwd)}
 
 
-class DesktopWebGntCanvasBody(BaseModel):
-    content: str
-    filename: str
-    workspaceRoot: str
-
-
-_GNT_CANVAS_FILENAME_RE = re.compile(r"^gnt-result-[a-z0-9_-]{1,80}\.canvas\.tsx$", re.I)
-_GNT_CANVAS_MAX_BYTES = 750_000
-
-
-@app.post("/api/desktop-web/gnt-canvas")
-async def desktop_web_gnt_canvas(payload: DesktopWebGntCanvasBody):
-    """Persist a GNT result Canvas for the browser Desktop SPA.
-
-    Mirrors Electron ``writeGntCanvasFile``: only ``gnt-result-*.canvas.tsx``
-    under ``<workspace>/.hermes/canvases/``, no symlink escapes, size-capped.
-    """
-    filename = (payload.filename or "").strip()
-    if not _GNT_CANVAS_FILENAME_RE.match(filename):
-        raise HTTPException(status_code=400, detail="Invalid GNT Canvas filename")
-
-    source = payload.content or ""
-    if not source.strip() or len(source) > _GNT_CANVAS_MAX_BYTES:
-        raise HTTPException(status_code=400, detail="Invalid GNT Canvas source")
-
-    workspace = _fs_path(payload.workspaceRoot)
-    try:
-        st = workspace.stat()
-    except FileNotFoundError:
-        raise HTTPException(status_code=400, detail="GNT Canvas workspace does not exist")
-    except OSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc) or "Invalid workspace")
-    if not stat.S_ISDIR(st.st_mode):
-        raise HTTPException(status_code=400, detail="GNT Canvas workspace is not a directory")
-
-    try:
-        real_workspace = workspace.resolve(strict=True)
-    except OSError as exc:
-        raise HTTPException(status_code=400, detail=str(exc) or "Invalid workspace")
-
-    canvas_dir = real_workspace / ".hermes" / "canvases"
-    try:
-        canvas_dir.mkdir(parents=True, exist_ok=True)
-        real_canvas_dir = canvas_dir.resolve(strict=True)
-    except OSError as exc:
-        raise HTTPException(status_code=500, detail=f"Could not create canvas directory: {exc}")
-
-    try:
-        real_canvas_dir.relative_to(real_workspace)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="GNT Canvas directory escapes the workspace")
-
-    target = real_canvas_dir / filename
-    try:
-        target.relative_to(real_canvas_dir)
-    except ValueError:
-        raise HTTPException(status_code=400, detail="GNT Canvas path escapes its output directory")
-
-    if target.exists() or target.is_symlink():
-        if target.is_symlink() or not target.is_file():
-            raise HTTPException(status_code=400, detail="GNT Canvas target is not a regular file")
-
-    tmp = target.with_name(f".{target.name}.hermes-tmp-{os.getpid()}")
-    try:
-        tmp.write_text(source, encoding="utf-8")
-        os.replace(tmp, target)
-    except OSError as exc:
-        try:
-            if tmp.exists():
-                tmp.unlink()
-        except OSError:
-            pass
-        raise HTTPException(status_code=500, detail=f"Could not write GNT Canvas: {exc}")
-
-    return {"path": str(target)}
-
-
 # ---------------------------------------------------------------------------
 # Git ops — the remote half of the desktop coding rail + review pane.
 #
@@ -17988,15 +17911,12 @@ def mount_spa(application: FastAPI):
         chat_js = "true" if _DASHBOARD_EMBEDDED_CHAT_ENABLED else "false"
         gated = bool(getattr(app.state, "auth_required", False))
         gated_js = "true" if gated else "false"
-        research_web = os.environ.get("HERMES_RESEARCH_WEB") == "1"
-        research_js = "true" if research_web else "false"
         if gated:
             bootstrap_script = (
                 f"<script>"
                 f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
                 f'window.__HERMES_BASE_PATH__="{prefix}";'
                 f"window.__HERMES_AUTH_REQUIRED__={gated_js};"
-                f"window.__HERMES_WEB_MODE__={research_js};"
                 f"</script>"
             )
         else:
@@ -18005,7 +17925,6 @@ def mount_spa(application: FastAPI):
                 f"window.__HERMES_DASHBOARD_EMBEDDED_CHAT__={chat_js};"
                 f'window.__HERMES_BASE_PATH__="{prefix}";'
                 f"window.__HERMES_AUTH_REQUIRED__={gated_js};"
-                f"window.__HERMES_WEB_MODE__={research_js};"
                 f"</script>"
             )
         if prefix:

@@ -16,6 +16,7 @@ import {
   updateMessagingPlatform
 } from '@/hermes'
 import { type Translations, useI18n } from '@/i18n'
+import { canOpenExternalHref } from '@/lib/distribution'
 import { openExternalLink } from '@/lib/external-link'
 import { ExternalLink, Save, Trash2 } from '@/lib/icons'
 import { normalize } from '@/lib/text'
@@ -404,7 +405,7 @@ function PlatformDetail({
         <p className="mt-1 text-[length:var(--conversation-caption-font-size)] leading-(--conversation-caption-line-height) text-(--ui-text-tertiary)">
           {introCopy(platform, m)}
         </p>
-        {platform.docs_url && (
+        {platform.docs_url && canOpenExternalHref(platform.docs_url) && (
           <div className="mt-3">
             <Button asChild size="sm" variant="textStrong">
               <a

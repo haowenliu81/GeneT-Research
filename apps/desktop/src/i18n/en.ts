@@ -509,7 +509,30 @@ export const en: Translations = {
       justNow: 'just now',
       minAgo: count => `${count} min ago`,
       hoursAgo: count => `${count} hours ago`,
-      daysAgo: count => `${count} days ago`
+      daysAgo: count => `${count} days ago`,
+      dangerZone: 'Danger zone',
+      checkingInstalled: "Checking what's installed…",
+      confirmUninstall: 'Confirm uninstall',
+      confirmRemoves: consequence => `This removes ${consequence}. This can't be undone.`,
+      appPathLabel: path => `App: ${path}`,
+      yesUninstall: 'Yes, uninstall',
+      uninstalling: 'Uninstalling…',
+      cancel: 'Cancel',
+      uninstallTitle: 'Uninstall GeneT Research',
+      uninstallIntro:
+        'Choose how much to remove. The app closes to finish the job; reopen the installer any time to come back.',
+      uninstallFailed: 'Uninstall could not start.',
+      modeGuiTitle: 'Uninstall Chat GUI only',
+      modeGuiDesc: 'Remove this desktop app. The GeneT agent, your config, and chats all stay.',
+      modeGuiConsequence: 'the desktop Chat GUI (this app and its data)',
+      modeLiteTitle: 'Uninstall GUI + agent, keep my data',
+      modeLiteDesc:
+        'Remove the app and the GeneT agent, but keep config, chats, and secrets for a future reinstall.',
+      modeLiteConsequence: 'the Chat GUI and the GeneT agent (config, chats, and secrets are kept)',
+      modeFullTitle: 'Uninstall everything',
+      modeFullDesc: 'Remove the app, the agent, and all user data — config, chats, scheduled jobs, secrets, logs.',
+      modeFullConsequence:
+        'EVERYTHING — the Chat GUI, the GeneT agent, and all of your config, chats, secrets, and logs'
     },
     config: {
       none: 'None',

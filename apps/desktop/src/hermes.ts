@@ -60,6 +60,7 @@ import type {
   ToolsetInfo,
   ToolsetModelsResponse
 } from '@/types/hermes'
+import { assertNousOAuthAllowed, filterOAuthProvidersForDistribution } from '@/lib/distribution'
 
 // Desktop startup fires a burst of read-only data calls (config, profiles,
 // model info/options, cron) the moment the backend passes readiness. On a
@@ -788,11 +789,16 @@ export function revealEnvVar(key: string): Promise<{ key: string; value: string 
   })
 }
 
-export function listOAuthProviders(): Promise<OAuthProvidersResponse> {
-  return window.hermesDesktop.api<OAuthProvidersResponse>({
+export async function listOAuthProviders(): Promise<OAuthProvidersResponse> {
+  const response = await window.hermesDesktop.api<OAuthProvidersResponse>({
     ...profileScoped(),
     path: '/api/providers/oauth'
   })
+
+  return {
+    ...response,
+    providers: filterOAuthProvidersForDistribution(response.providers ?? [])
+  }
 }
 
 export function disconnectOAuthProvider(providerId: string): Promise<{ ok: boolean; provider: string }> {
@@ -804,6 +810,8 @@ export function disconnectOAuthProvider(providerId: string): Promise<{ ok: boole
 }
 
 export function startOAuthLogin(providerId: string): Promise<OAuthStartResponse> {
+  assertNousOAuthAllowed(providerId)
+
   return window.hermesDesktop.api<OAuthStartResponse>({
     ...profileScoped(),
     path: `/api/providers/oauth/${encodeURIComponent(providerId)}/start`,
@@ -813,6 +821,8 @@ export function startOAuthLogin(providerId: string): Promise<OAuthStartResponse>
 }
 
 export function submitOAuthCode(providerId: string, sessionId: string, code: string): Promise<OAuthSubmitResponse> {
+  assertNousOAuthAllowed(providerId)
+
   return window.hermesDesktop.api<OAuthSubmitResponse>({
     ...profileScoped(),
     path: `/api/providers/oauth/${encodeURIComponent(providerId)}/submit`,

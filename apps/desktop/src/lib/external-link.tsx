@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { ArrowUpRight } from '@/lib/icons'
 
+import { canOpenExternalHref } from './distribution'
 import { cn } from './utils'
 
 const titleCache = new Map<string, string>()
@@ -195,9 +196,15 @@ export function useLinkTitle(url?: null | string): string {
 }
 
 export function openExternalLink(href: string): void {
-  if (href) {
-    void window.hermesDesktop?.openExternal?.(href)
+  if (!href) {
+    return
   }
+
+  if (!canOpenExternalHref(href)) {
+    return
+  }
+
+  void window.hermesDesktop?.openExternal?.(href)
 }
 
 interface ExternalLinkProps extends Omit<ComponentProps<'a'>, 'href' | 'target'> {
@@ -219,6 +226,14 @@ export function ExternalLink({
   ...rest
 }: ExternalLinkProps) {
   const target = normalizeExternalUrl(href)
+
+  if (!canOpenExternalHref(target)) {
+    return (
+      <span className={cn('font-semibold text-foreground', className)} {...rest}>
+        {children ?? urlSlugTitleLabel(target)}
+      </span>
+    )
+  }
 
   return (
     <a

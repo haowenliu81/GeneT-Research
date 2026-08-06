@@ -45,6 +45,7 @@ import {
 import { detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment } from './bootstrap-platform'
 import { runBootstrap } from './bootstrap-runner'
 import { compileCanvasFile, isCanvasSourcePath } from './canvas-compiler'
+import { isBlockedOfficialHermesUrl, isNousProviderId } from '../src/lib/airgap'
 import {
   authModeFromStatus,
   buildGatewayWsUrl,
@@ -1291,6 +1292,12 @@ function openExternalUrl(rawUrl) {
   }
 
   if (!['http:', 'https:', 'mailto:'].includes(parsed.protocol)) {
+    return false
+  }
+
+  if (IS_BIOMEDICAL_DISTRIBUTION && isBlockedOfficialHermesUrl(parsed.toString())) {
+    rememberLog(`[link] blocked official Hermes/Nous URL in GeneT distribution: ${parsed.toString()}`)
+
     return false
   }
 
@@ -8337,6 +8344,10 @@ ipcMain.handle('hermes:cloud:status', async () => ({
   signedIn: await hasLivePortalSession()
 }))
 ipcMain.handle('hermes:cloud:login', async () => {
+  if (IS_BIOMEDICAL_DISTRIBUTION) {
+    throw new Error('Nous Portal / Hermes Cloud sign-in is disabled in GeneT Research.')
+  }
+
   await openPortalLoginWindow()
 
   return { ok: true, signedIn: await hasLivePortalSession() }
@@ -8657,6 +8668,26 @@ async function mergeRemoteProfileSessions(searchParams, remoteProfiles) {
 }
 
 ipcMain.handle('hermes:api', async (_event, request) => {
+  if (IS_BIOMEDICAL_DISTRIBUTION) {
+    const requestPath = String(request?.path || '')
+
+    if (/\/api\/providers\/oauth\/nous(?:\/|$|\?)/i.test(requestPath)) {
+      throw new Error('Nous Portal sign-in is disabled in GeneT Research.')
+    }
+
+    const body = request?.body
+
+    if (body && typeof body === 'object') {
+      const provider =
+        (body as { provider?: unknown }).provider ??
+        (body as { main?: { provider?: unknown } }).main?.provider
+
+      if (isNousProviderId(provider)) {
+        throw new Error('Nous provider is disabled in GeneT Research.')
+      }
+    }
+  }
+
   // Remote-profile session requests would otherwise hit the local primary off
   // each profile's on-disk state.db — fine for local profiles, but a remote
   // profile's sessions live on its remote host, so the UI's IDs 404 (or mutations
@@ -8969,8 +9000,16 @@ ipcMain.on('hermes:keep-awake', (_event, on) => {
 
 ipcMain.handle('hermes:openExternal', (_event, url) => {
   if (!openExternalUrl(url)) {
-    throw new Error('Invalid external URL')
+    throw new Error(
+      IS_BIOMEDICAL_DISTRIBUTION && isBlockedOfficialHermesUrl(String(url || ''))
+        ? 'Official Hermes/Nous URLs are blocked in GeneT Research.'
+        : 'Invalid external URL'
+    )
   }
+})
+
+ipcMain.on('hermes:distribution:isBiomedical', event => {
+  event.returnValue = IS_BIOMEDICAL_DISTRIBUTION
 })
 
 ipcMain.handle('hermes:openPreviewInBrowser', async (_event, url) => {

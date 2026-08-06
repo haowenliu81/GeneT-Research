@@ -6,6 +6,7 @@ import { Tip } from '@/components/ui/tooltip'
 import { getHermesConfigDefaults, getHermesConfigRecord, saveHermesConfig } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
+import { isBiomedicalDistribution } from '@/lib/distribution'
 import {
   Archive,
   BarChart3,
@@ -153,13 +154,17 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
       label: t.settings.nav.notifications,
       onSelect: () => setActiveView('notifications')
     },
-    {
-      active: activeView === 'billing',
-      icon: BarChart3,
-      id: 'billing',
-      label: t.settings.nav.billing,
-      onSelect: () => setActiveView('billing')
-    },
+    ...(isBiomedicalDistribution()
+      ? []
+      : [
+          {
+            active: activeView === 'billing',
+            icon: BarChart3,
+            id: 'billing',
+            label: t.settings.nav.billing,
+            onSelect: () => setActiveView('billing')
+          } satisfies OverlayNavGroup
+        ]),
     {
       active: activeView === 'providers',
       children: [

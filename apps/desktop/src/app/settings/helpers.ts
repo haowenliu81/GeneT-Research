@@ -1,4 +1,5 @@
 import { asText, normalize } from '@/lib/text'
+import { isBiomedicalDistribution } from '@/lib/distribution'
 import type { ConfigFieldSchema, HermesConfigRecord, ToolsetInfo } from '@/types/hermes'
 
 import { BUILTIN_PERSONALITIES, ENUM_OPTIONS, PROVIDER_GROUPS, SECTIONS } from './constants'
@@ -30,8 +31,11 @@ export const redactedValue = (v: string) => (v.length <= 8 ? '••••' : `$
 // "Other" used by the Keys settings view for un-grouped env vars.
 export const providerGroup = (key: string) => {
   let best: (typeof PROVIDER_GROUPS)[number] | undefined
+  const groups = isBiomedicalDistribution()
+    ? PROVIDER_GROUPS.filter(group => group.prefix !== 'NOUS_')
+    : PROVIDER_GROUPS
 
-  for (const candidate of PROVIDER_GROUPS) {
+  for (const candidate of groups) {
     if (!key.startsWith(candidate.prefix)) {
       continue
     }

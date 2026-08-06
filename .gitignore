@@ -72,7 +72,6 @@ environments/benchmarks/evals/
 
 # Web UI build output
 hermes_cli/web_dist/
-hermes_cli/desktop_web_dist/
 apps/desktop/build/
 apps/desktop/dist/
 
