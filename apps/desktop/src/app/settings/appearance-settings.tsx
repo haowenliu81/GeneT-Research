@@ -23,6 +23,8 @@ import { installVscodeThemeFromMarketplace } from '@/themes/install'
 import type { DesktopTheme } from '@/themes/types'
 import { $marketplaceInstalls, isUserTheme, removeUserTheme } from '@/themes/user-themes'
 
+import { GENET_SETTINGS } from '@/lib/genet-settings'
+
 import { MODE_OPTIONS } from './constants'
 import { PetSettings } from './pet-settings'
 import { ListRow, SectionHeading, SettingsContent } from './primitives'
@@ -517,9 +519,11 @@ export function AppearanceSettings() {
         </div>
       </div>
 
-      <div className="mt-6">
-        <PetSettings />
-      </div>
+      {GENET_SETTINGS.showAppearancePet ? (
+        <div className="mt-6">
+          <PetSettings />
+        </div>
+      ) : null}
     </SettingsContent>
   )
 }

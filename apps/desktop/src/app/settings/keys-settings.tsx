@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 
 import { useI18n } from '@/i18n'
+import { GENET_SETTINGS, isKeysSettingsAllowlisted } from '@/lib/genet-settings'
 import type { EnvVarInfo } from '@/types/hermes'
 
 import { CredentialKeyCard, credentialPlaceholder, credentialRowLabel } from './credential-key-ui'
@@ -28,6 +29,19 @@ const VIEW_CATEGORIES: Record<KeysView, readonly string[]> = {
   tools: ['tool']
 }
 
+function includeKeyForView(view: KeysView, key: string): boolean {
+  if (view === 'tools') {
+    // Nav entry kept for future work; default tool credential catalog is off.
+    return GENET_SETTINGS.showToolCredentialCatalog
+  }
+
+  if (view === 'settings') {
+    return isKeysSettingsAllowlisted(key)
+  }
+
+  return true
+}
+
 export function KeysSettings({ view }: KeysSettingsProps) {
   const { t } = useI18n()
   const { rowProps, vars } = useEnvCredentials()
@@ -44,7 +58,7 @@ export function KeysSettings({ view }: KeysSettingsProps) {
     elementId: key => `credential-key-${key}`,
     onResolve: key => setOpenKey(key),
     param: 'key',
-    ready: key => Boolean(vars && key in vars)
+    ready: key => Boolean(vars && key in vars && includeKeyForView(view, key))
   })
 
   const groups = useMemo(() => {
@@ -56,7 +70,10 @@ export function KeysSettings({ view }: KeysSettingsProps) {
       const cats = VIEW_CATEGORIES[v]
 
       const entries = Object.entries(vars)
-        .filter(([, info]) => !info.channel_managed && cats.includes(asText(info.category)))
+        .filter(
+          ([key, info]) =>
+            !info.channel_managed && cats.includes(asText(info.category)) && includeKeyForView(v, key)
+        )
         .sort(([a], [b]) => a.localeCompare(b))
 
       return entries.length === 0 ? [] : [{ category: v, entries }]

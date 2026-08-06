@@ -8,6 +8,7 @@ import type { DesktopAuthProvider, DesktopCloudAgent, DesktopCloudOrg, DesktopCo
 import { useI18n } from '@/i18n'
 import { ExternalLink } from '@/lib/external-link'
 import { isBiomedicalDistribution } from '@/lib/distribution'
+import { GENET_SETTINGS, isGatewayModeEnabled } from '@/lib/genet-settings'
 import { AlertCircle, Check, Cloud, FileText, Globe, HelpCircle, Loader2, LogIn, Monitor, RefreshCw } from '@/lib/icons'
 import { selectableCardClass } from '@/lib/selectable-card'
 import { cn } from '@/lib/utils'
@@ -47,6 +48,10 @@ const EMPTY_STATE: GatewaySettingsState = {
 
 export function savedCloudConnectionUrl(config: Pick<GatewaySettingsState, 'mode' | 'remoteUrl'>): string {
   return config.mode === 'cloud' ? config.remoteUrl.trim().replace(/\/+$/, '').toLowerCase() : ''
+}
+
+function coerceGatewayMode(mode: Mode): Mode {
+  return isGatewayModeEnabled(mode) ? mode : 'local'
 }
 
 function ModeCard({
@@ -132,8 +137,10 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
   const [connectedCloudUrl, setConnectedCloudUrl] = useState('')
 
   const acceptSavedConfig = (config: GatewaySettingsState) => {
-    setState(config)
-    setConnectedCloudUrl(savedCloudConnectionUrl(config))
+    const next = { ...config, mode: coerceGatewayMode(config.mode) }
+
+    setState(next)
+    setConnectedCloudUrl(savedCloudConnectionUrl(next))
   }
 
   // --- Hermes Cloud (cloud mode) state ---
@@ -353,7 +360,7 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
   }, [authMode, oauthConnected, remoteToken, state.remoteTokenSet, trimmedUrl])
 
   const payload = () => ({
-    mode: state.mode,
+    mode: coerceGatewayMode(state.mode),
     profile: scope ?? undefined,
     remoteAuthMode: authMode,
     remoteToken: authMode === 'token' ? remoteToken.trim() || undefined : undefined,
@@ -771,16 +778,23 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
         <div className="text-[length:var(--conversation-caption-font-size)] font-medium text-(--ui-text-secondary)">
           {g.modeTitle}
         </div>
-        <div className="grid auto-rows-fr grid-cols-1 gap-2 min-[42rem]:grid-cols-3">
-          <ModeCard
-            active={state.mode === 'local'}
-            description={g.localDesc}
-            disabled={state.envOverride}
-            icon={Monitor}
-            onSelect={() => setState(current => ({ ...current, mode: 'local' }))}
-            title={g.localTitle}
-          />
-          {!isBiomedicalDistribution() ? (
+        <div
+          className={cn(
+            'grid auto-rows-fr grid-cols-1 gap-2',
+            GENET_SETTINGS.gatewayModes.length > 1 && 'min-[42rem]:grid-cols-3'
+          )}
+        >
+          {isGatewayModeEnabled('local') ? (
+            <ModeCard
+              active={state.mode === 'local'}
+              description={g.localDesc}
+              disabled={state.envOverride}
+              icon={Monitor}
+              onSelect={() => setState(current => ({ ...current, mode: 'local' }))}
+              title={g.localTitle}
+            />
+          ) : null}
+          {isGatewayModeEnabled('cloud') && !isBiomedicalDistribution() ? (
             <ModeCard
               active={state.mode === 'cloud'}
               description={g.cloudDesc}
@@ -790,22 +804,27 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
               title={g.cloudTitle}
             />
           ) : null}
-          <ModeCard
-            active={state.mode === 'remote'}
-            description={g.remoteDesc}
-            disabled={state.envOverride}
-            hint={g.remoteAuthHint}
-            icon={Globe}
-            onSelect={() => setState(current => ({ ...current, mode: 'remote' }))}
-            title={g.remoteTitle}
-          />
+          {isGatewayModeEnabled('remote') ? (
+            <ModeCard
+              active={state.mode === 'remote'}
+              description={g.remoteDesc}
+              disabled={state.envOverride}
+              hint={g.remoteAuthHint}
+              icon={Globe}
+              onSelect={() => setState(current => ({ ...current, mode: 'remote' }))}
+              title={g.remoteTitle}
+            />
+          ) : null}
         </div>
       </div>
 
       {/* Hermes Cloud panel: one portal sign-in, then a discovered-agent picker
           whose selection drives the silent per-agent cascade + a cloud
           connection. Replaces the URL/token form while in cloud mode. */}
-      {state.mode === 'cloud' && !state.envOverride && !isBiomedicalDistribution() ? (
+      {state.mode === 'cloud' &&
+      isGatewayModeEnabled('cloud') &&
+      !state.envOverride &&
+      !isBiomedicalDistribution() ? (
         <div className="mt-5 grid gap-1">
           <ListRow
             action={
@@ -947,7 +966,7 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
         </div>
       ) : null}
 
-      {state.mode === 'remote' && !state.envOverride ? (
+      {state.mode === 'remote' && isGatewayModeEnabled('remote') && !state.envOverride ? (
         <div className="mt-5 grid gap-1">
           <ListRow
             action={
