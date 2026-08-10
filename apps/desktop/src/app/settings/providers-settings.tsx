@@ -17,6 +17,10 @@ import { RowButton } from '@/components/ui/row-button'
 import { SearchField } from '@/components/ui/search-field'
 import { disconnectOAuthProvider, listOAuthProviders } from '@/hermes'
 import { useI18n } from '@/i18n'
+import {
+  filterOAuthProvidersForDistribution,
+  filterProviderKeyGroupsForDistribution
+} from '@/lib/distribution'
 import { Check, ChevronDown, ChevronRight, KeyRound, Loader2, Terminal, Trash2 } from '@/lib/icons'
 import { normalize } from '@/lib/text'
 import { cn } from '@/lib/utils'
@@ -354,7 +358,7 @@ export function ProvidersSettings({
   const refreshOAuthProviders = useCallback(async () => {
     // OAuth providers are best-effort — a failure here just hides the panel.
     const { providers } = await listOAuthProviders()
-    setOauthProviders(providers)
+    setOauthProviders(filterOAuthProvidersForDistribution(providers))
   }, [])
 
   useEffect(() => {
@@ -369,7 +373,7 @@ export function ProvidersSettings({
         const { providers } = await listOAuthProviders()
 
         if (!cancelled) {
-          setOauthProviders(providers)
+          setOauthProviders(filterOAuthProvidersForDistribution(providers))
         }
       } catch {
         // Ignore — the OAuth panel just won't render.
@@ -436,11 +440,9 @@ export function ProvidersSettings({
   }
 
   const hasOauth = oauthProviders.length > 0
-  // The sidebar subnav owns the Accounts/API-keys split now; with no OAuth
-  // providers there's nothing for the "Accounts" view to show, so fall to keys.
   const showApiKeys = view === 'keys' || (!hasOauth && view !== 'custom-endpoints')
 
-  const keyGroups = buildProviderKeyGroups(vars)
+  const keyGroups = filterProviderKeyGroupsForDistribution(buildProviderKeyGroups(vars))
 
   if (showApiKeys) {
     const q = normalize(keyQuery)

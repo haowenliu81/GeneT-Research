@@ -5,12 +5,44 @@ export function isBiomedicalDistribution(): boolean {
   return Boolean(typeof window !== 'undefined' && window.hermesDesktop?.isBiomedicalDistribution)
 }
 
+/**
+ * Settings → Providers → Accounts OAuth list.
+ * Pass-through: settings UI is restored; About / air-gap URL blocks stay separate.
+ */
 export function filterOAuthProvidersForDistribution<T extends { id: string }>(providers: T[]): T[] {
-  if (!isBiomedicalDistribution()) {
-    return providers
+  return providers
+}
+
+/** Settings → Providers → API Keys grouping. */
+export function filterProviderKeyGroupsForDistribution<T extends { name: string }>(groups: T[]): T[] {
+  return groups
+}
+
+/** True when a model-options provider slug is local / custom (or user-defined). */
+export function isLocalOrCustomModelProvider(provider: {
+  is_user_defined?: boolean
+  slug?: string
+}): boolean {
+  const slug = (provider.slug ?? '').trim().toLowerCase()
+  if (!slug) {
+    return false
   }
 
-  return providers.filter(provider => !isNousProviderId(provider.id))
+  if (provider.is_user_defined) {
+    return true
+  }
+
+  return slug === 'custom' || slug === 'local' || slug === 'moa' || slug.startsWith('custom:')
+}
+
+/**
+ * Model / MoA / fallback / picker provider list.
+ * Pass-through so Settings / model pickers match a full restored catalog.
+ */
+export function filterModelProvidersForDistribution<T extends { is_user_defined?: boolean; slug: string }>(
+  providers: T[]
+): T[] {
+  return providers
 }
 
 export function assertNousOAuthAllowed(providerId: string): void {

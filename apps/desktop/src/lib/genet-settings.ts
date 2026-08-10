@@ -1,36 +1,40 @@
 /**
  * GeneT Research settings surface toggles.
  *
- * Keep feature code paths and nav entries; flip these flags when re-enabling
- * UI that was deliberately stripped for the current product cut.
+ * Feature code paths stay in place; flip these when trimming the product UI.
+ * About / Danger zone branding is independent of these flags.
  */
 export const GENET_SETTINGS = {
   /**
-   * Tools & Keys → Tools: keep the sidebar entry, but hide the default tool
-   * credential catalog (Firecrawl, Exa, TTS keys, Tool Gateway, …).
+   * Tools & Keys → Tools: show the default tool credential catalog
+   * (Firecrawl, Exa, TTS keys, Tool Gateway, …).
    */
-  showToolCredentialCatalog: false,
+  showToolCredentialCatalog: true,
 
   /**
-   * Tools & Keys → Settings: only surface these env keys. Everything else in
-   * `setting` / non-channel `messaging` stays hidden.
+   * Tools & Keys → Settings allowlist.
+   * `null` = show every non-channel setting/messaging env key.
+   * A string list restricts the page to those keys only.
    */
-  keysSettingsAllowlist: ['GNT_PIPELINE_URL'] as const,
+  keysSettingsAllowlist: null as null | readonly string[],
 
   /** Appearance → Pet / petdex module. */
-  showAppearancePet: false,
+  showAppearancePet: true,
 
-  /**
-   * Gateway connection modes offered in Settings → Gateway.
-   * Remote / Hermes Cloud stay in code for future work but are not selectable.
-   */
-  gatewayModes: ['local'] as const
+  /** Gateway connection modes offered in Settings → Gateway. */
+  gatewayModes: ['local', 'remote', 'cloud'] as const
 } as const
 
 export type GenetGatewayMode = (typeof GENET_SETTINGS.gatewayModes)[number]
 
 export function isKeysSettingsAllowlisted(key: string): boolean {
-  return (GENET_SETTINGS.keysSettingsAllowlist as readonly string[]).includes(key)
+  const allowlist = GENET_SETTINGS.keysSettingsAllowlist
+
+  if (allowlist == null) {
+    return true
+  }
+
+  return (allowlist as readonly string[]).includes(key)
 }
 
 export function isGatewayModeEnabled(mode: string): boolean {

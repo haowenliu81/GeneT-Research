@@ -31,7 +31,6 @@ const VIEW_CATEGORIES: Record<KeysView, readonly string[]> = {
 
 function includeKeyForView(view: KeysView, key: string): boolean {
   if (view === 'tools') {
-    // Nav entry kept for future work; default tool credential catalog is off.
     return GENET_SETTINGS.showToolCredentialCatalog
   }
 

@@ -6,7 +6,6 @@ import { Tip } from '@/components/ui/tooltip'
 import { getHermesConfigDefaults, getHermesConfigRecord, saveHermesConfig } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { triggerHaptic } from '@/lib/haptics'
-import { isBiomedicalDistribution } from '@/lib/distribution'
 import {
   Archive,
   BarChart3,
@@ -80,7 +79,11 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
   const [activeView, setActiveView] = useRouteEnumParam('tab', SETTINGS_VIEWS, 'config:model' as SettingsViewId)
   // Providers subnav (Accounts vs API keys) lives in its own param so each
   // sub-view is deep-linkable and survives a refresh.
-  const [providerView, setProviderView] = useRouteEnumParam<ProviderView>('pview', PROVIDER_VIEWS, 'accounts')
+  const [providerView, setProviderView] = useRouteEnumParam<ProviderView>(
+    'pview',
+    PROVIDER_VIEWS,
+    'accounts'
+  )
   const [keysView] = useRouteEnumParam<KeysView>('kview', KEYS_VIEWS, 'tools')
 
   // Jump to a section + its sub-view in one navigate. Two sequential setters
@@ -154,17 +157,13 @@ export function SettingsView({ onClose, onConfigSaved, onMainModelChanged }: Set
       label: t.settings.nav.notifications,
       onSelect: () => setActiveView('notifications')
     },
-    ...(isBiomedicalDistribution()
-      ? []
-      : [
-          {
-            active: activeView === 'billing',
-            icon: BarChart3,
-            id: 'billing',
-            label: t.settings.nav.billing,
-            onSelect: () => setActiveView('billing')
-          } satisfies OverlayNavGroup
-        ]),
+    {
+      active: activeView === 'billing',
+      icon: BarChart3,
+      id: 'billing',
+      label: t.settings.nav.billing,
+      onSelect: () => setActiveView('billing')
+    },
     {
       active: activeView === 'providers',
       children: [

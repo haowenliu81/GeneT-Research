@@ -7,7 +7,6 @@ import { Tip } from '@/components/ui/tooltip'
 import type { DesktopAuthProvider, DesktopCloudAgent, DesktopCloudOrg, DesktopConnectionProbeResult } from '@/global'
 import { useI18n } from '@/i18n'
 import { ExternalLink } from '@/lib/external-link'
-import { isBiomedicalDistribution } from '@/lib/distribution'
 import { GENET_SETTINGS, isGatewayModeEnabled } from '@/lib/genet-settings'
 import { AlertCircle, Check, Cloud, FileText, Globe, HelpCircle, Loader2, LogIn, Monitor, RefreshCw } from '@/lib/icons'
 import { selectableCardClass } from '@/lib/selectable-card'
@@ -794,7 +793,7 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
               title={g.localTitle}
             />
           ) : null}
-          {isGatewayModeEnabled('cloud') && !isBiomedicalDistribution() ? (
+          {isGatewayModeEnabled('cloud') ? (
             <ModeCard
               active={state.mode === 'cloud'}
               description={g.cloudDesc}
@@ -821,10 +820,7 @@ export function GatewaySettings({ embedded = false }: { embedded?: boolean } = {
       {/* Hermes Cloud panel: one portal sign-in, then a discovered-agent picker
           whose selection drives the silent per-agent cascade + a cloud
           connection. Replaces the URL/token form while in cloud mode. */}
-      {state.mode === 'cloud' &&
-      isGatewayModeEnabled('cloud') &&
-      !state.envOverride &&
-      !isBiomedicalDistribution() ? (
+      {state.mode === 'cloud' && isGatewayModeEnabled('cloud') && !state.envOverride ? (
         <div className="mt-5 grid gap-1">
           <ListRow
             action={
