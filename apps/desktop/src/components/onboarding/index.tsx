@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { getGlobalModelOptions } from '@/hermes'
 import { useI18n } from '@/i18n'
 import { Check, ChevronDown, ChevronLeft, KeyRound, Loader2 } from '@/lib/icons'
+import { isBiomedicalDistribution } from '@/lib/distribution'
 import { isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
 import { cn } from '@/lib/utils'
 import { $desktopBoot, type DesktopBootState } from '@/store/boot'
@@ -138,6 +139,11 @@ function useApiKeyCatalog(): ApiKeyOption[] {
   }, [])
 
   return useMemo(() => {
+    // GeneT: only Local / custom endpoint — no cloud vendor API keys.
+    if (isBiomedicalDistribution()) {
+      return API_KEY_OPTIONS.filter(o => o.id === 'local')
+    }
+
     const curatedByEnv = new Map(API_KEY_OPTIONS.map(o => [o.envKey, o]))
     const derived: ApiKeyOption[] = []
     const seenEnv = new Set<string>(API_KEY_OPTIONS.map(o => o.envKey))
@@ -480,13 +486,17 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
       <div className="grid max-h-[60dvh] gap-2 overflow-y-auto p-1">
         {featured ? <FeaturedProviderRow onSelect={select} provider={featured} /> : null}
         {/* Slot #2 — always visible, matching CANONICAL_PROVIDERS (Nous → Fireworks). */}
-        <FireworksProviderRow onClick={() => openKeyForm('FIREWORKS_API_KEY')} />
+        {!isBiomedicalDistribution() ? (
+          <FireworksProviderRow onClick={() => openKeyForm('FIREWORKS_API_KEY')} />
+        ) : null}
         {showRest ? (
           <>
             {rest.map(p => (
               <ProviderRow key={p.id} onSelect={select} provider={p} />
             ))}
-            <OpenRouterProviderRow onClick={() => openKeyForm('OPENROUTER_API_KEY')} />
+            {!isBiomedicalDistribution() ? (
+              <OpenRouterProviderRow onClick={() => openKeyForm('OPENROUTER_API_KEY')} />
+            ) : null}
           </>
         ) : null}
       </div>

@@ -71,7 +71,9 @@ export function useEnvCredentials(): UseEnvCredentials {
           setVars(next)
         }
       } catch (err) {
-        notifyError(err, t.settings.keys.failedLoad)
+        if (!cancelled) {
+          notifyError(err, t.settings.keys.failedLoad)
+        }
       }
     })()
 

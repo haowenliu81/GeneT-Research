@@ -102,6 +102,23 @@ def test_parse_quoted_references_with_spaces_and_preserve_unquoted_ranges():
     assert refs[2].line_end == 2
 
 
+def test_expand_gbk_file_reference(tmp_path: Path):
+    from agent.context_references import preprocess_context_references
+
+    gbk_file = tmp_path / "notes.txt"
+    gbk_file.write_bytes("价格：￥100\n".encode("gbk"))
+
+    result = preprocess_context_references(
+        f"See @file:{gbk_file.name}",
+        cwd=tmp_path,
+        context_length=100_000,
+    )
+
+    assert result.expanded
+    assert "价格：￥100" in result.message
+    assert not result.warnings
+
+
 def test_expand_file_range_and_folder_listing(sample_repo: Path):
     from agent.context_references import preprocess_context_references
 

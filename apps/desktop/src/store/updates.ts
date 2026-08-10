@@ -15,6 +15,7 @@ import type {
 } from '@/global'
 import { checkHermesUpdate, getActionStatus, updateHermes } from '@/hermes'
 import { translateNow } from '@/i18n'
+import { isBiomedicalDistribution } from '@/lib/distribution'
 import { persistString, storedString } from '@/lib/storage'
 import { dismissNotification, notify } from '@/store/notifications'
 import { $connection } from '@/store/session'
@@ -173,6 +174,14 @@ export function reportBackendContract(contract: number | undefined): void {
 
 export function reportInstallMethodWarning(message: string | undefined): void {
   if (!message) {
+    dismissNotification(INSTALL_METHOD_TOAST_ID)
+
+    return
+  }
+
+  // GeneT / biomedical packs ship a vendored Hermes; upstream pip/Homebrew
+  // deprecation noise is irrelevant and points at public docs we don't use.
+  if (isBiomedicalDistribution()) {
     dismissNotification(INSTALL_METHOD_TOAST_ID)
 
     return

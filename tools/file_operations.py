@@ -921,6 +921,86 @@ class ShellFileOperations(FileOperations):
             numbered.append(f"{i}|{line}")
         return '\n'.join(numbered)
     
+    def _is_host_local_env(self) -> bool:
+        """True when the terminal backend shares this process's filesystem."""
+        mod = type(self.env).__module__
+        return mod.endswith("environments.local")
+
+    def _read_text_content(self, path: str) -> tuple[str | None, str | None]:
+        """Read a text file with UTF-8 / GBK / tolerant decoding.
+
+        Returns ``(content, error)``. Content has no trailing processing
+        beyond decode (caller strips BOM as needed). Prefers an in-process
+        read on LocalEnvironment; otherwise runs a self-contained Python
+        snippet in the terminal backend so docker/ssh see the same bytes.
+        """
+        from agent.text_encoding import read_text_file
+
+        if self._is_host_local_env():
+            try:
+                if os.path.isfile(path):
+                    text, _enc = read_text_file(path)
+                    return text, None
+            except OSError as exc:
+                return None, f"Failed to read file: {exc}"
+
+        # Remote / non-local: decode inside the backend's Python so GBK
+        # bytes are not mangled by the host's UTF-8 pipe decoder.
+        snippet = (
+            "import pathlib, sys, json, base64\n"
+            f"p = pathlib.Path({path!r})\n"
+            "data = p.read_bytes()\n"
+            "text = None\n"
+            "enc = 'utf-8'\n"
+            "if data.startswith((b'\\xff\\xfe', b'\\xfe\\xff')):\n"
+            "    try:\n"
+            "        text, enc = data.decode('utf-16'), 'utf-16'\n"
+            "    except UnicodeDecodeError:\n"
+            "        pass\n"
+            "if text is None and data.startswith(b'\\xef\\xbb\\xbf'):\n"
+            "    try:\n"
+            "        text, enc = data.decode('utf-8-sig'), 'utf-8-sig'\n"
+            "    except UnicodeDecodeError:\n"
+            "        pass\n"
+            "if text is None:\n"
+            "    try:\n"
+            "        text, enc = data.decode('utf-8'), 'utf-8'\n"
+            "    except UnicodeDecodeError:\n"
+            "        text = None\n"
+            "if text is None:\n"
+            "    for e in ('gb18030', 'gbk', 'big5', 'cp936'):\n"
+            "        try:\n"
+            "            text, enc = data.decode(e), e\n"
+            "            break\n"
+            "        except (UnicodeDecodeError, LookupError):\n"
+            "            pass\n"
+            "if text is None:\n"
+            "    text, enc = data.decode('utf-8', errors='replace'), 'utf-8-replace'\n"
+            "sys.stdout.write(json.dumps({"
+            "'enc': enc, "
+            "'b64': base64.b64encode(text.encode('utf-8')).decode('ascii')"
+            "}))\n"
+        )
+        result = self._exec(f"python3 -c {self._escape_shell_arg(snippet)}")
+        if result.exit_code != 0:
+            result = self._exec(f"python -c {self._escape_shell_arg(snippet)}")
+        if result.exit_code != 0:
+            # Last resort: historical cat path (may mojibake non-UTF-8).
+            cat_result = self._exec(f"cat {self._escape_shell_arg(path)} 2>/dev/null")
+            if cat_result.exit_code != 0:
+                return None, f"Failed to read file: {path}"
+            return cat_result.stdout, None
+
+        raw_out = (result.stdout or "").strip()
+        try:
+            import base64
+            import json
+
+            payload = json.loads(raw_out)
+            return base64.b64decode(payload["b64"]).decode("utf-8"), None
+        except Exception as exc:
+            return None, f"Failed to decode file: {exc}"
+
     def _expand_path(self, path: str) -> str:
         """
         Expand shell-style paths like ~ and ~user to absolute paths.
@@ -1141,38 +1221,31 @@ class ShellFileOperations(FileOperations):
                 file_size=file_size,
                 error="Binary file - cannot display as text. Use appropriate tools to handle this file type."
             )
-        
-        # Read with pagination using sed
-        end_line = offset + limit - 1
-        read_cmd = f"sed -n '{offset},{end_line}p' {self._escape_shell_arg(path)}"
-        read_result = self._exec(read_cmd)
-        
-        if read_result.exit_code != 0:
-            return ReadResult(error=f"Failed to read file: {read_result.stdout}")
-        read_output = _strip_terminal_fence_leaks(read_result.stdout)
+
+        full_text, read_err = self._read_text_content(path)
+        if read_err is not None:
+            return ReadResult(error=read_err)
+        if full_text is None:
+            return ReadResult(error=f"Failed to read file: {path}")
+
         # Strip a leading UTF-8 BOM so the model never sees a phantom U+FEFF
-        # before the first real character. Only meaningful on the first
-        # chunk (the marker lives at byte 0); later pages can't carry it.
-        if offset == 1:
-            read_output, _ = _strip_bom(read_output)
-        
-        # Get total line count
-        wc_cmd = f"wc -l < {self._escape_shell_arg(path)}"
-        wc_result = self._exec(wc_cmd)
-        wc_output = _strip_terminal_fence_leaks(wc_result.stdout)
-        try:
-            total_lines = int(wc_output.strip())
-        except ValueError:
-            total_lines = 0
-        
-        # Check if truncated
+        # before the first real character.
+        full_text, _ = _strip_bom(full_text)
+        lines = full_text.splitlines()
+        total_lines = len(lines)
+
+        start_idx = max(offset - 1, 0)
+        end_idx = start_idx + limit
+        page = "\n".join(lines[start_idx:end_idx])
+
+        end_line = offset + limit - 1
         truncated = total_lines > end_line
         hint = None
         if truncated:
             hint = f"Use offset={end_line + 1} to continue reading (showing {offset}-{end_line} of {total_lines} lines)"
         
         return ReadResult(
-            content=self._add_line_numbers(read_output, offset),
+            content=self._add_line_numbers(page, offset),
             total_lines=total_lines,
             file_size=file_size,
             truncated=truncated,
@@ -1256,15 +1329,17 @@ class ShellFileOperations(FileOperations):
                 is_binary=True, file_size=file_size,
                 error="Binary file — cannot display as text."
             )
-        cat_result = self._exec(f"cat {self._escape_shell_arg(path)}")
-        if cat_result.exit_code != 0:
-            return ReadResult(error=f"Failed to read file: {cat_result.stdout}")
+        raw_content, read_err = self._read_text_content(path)
+        if read_err is not None:
+            return ReadResult(error=read_err)
+        if raw_content is None:
+            return ReadResult(error=f"Failed to read file: {path}")
         # Strip a leading UTF-8 BOM so patch's fuzzy matcher operates on
         # clean content (a phantom U+FEFF before line 1 would defeat an
         # exact first-line match). write_file restores the BOM on the way
         # back out — it re-probes the on-disk file, which still has the
         # marker — so the round-trip preserves it.
-        raw_content, _ = _strip_bom(_strip_terminal_fence_leaks(cat_result.stdout))
+        raw_content, _ = _strip_bom(raw_content)
         return ReadResult(
             content=raw_content,
             file_size=file_size,
@@ -1450,10 +1525,9 @@ class ShellFileOperations(FileOperations):
             # pre_content as None which makes both downstream consumers
             # degrade gracefully (lint reports all errors; LSP skips the
             # shift map).
-            read_cmd = f"cat {self._escape_shell_arg(path)} 2>/dev/null"
-            read_result = self._exec(read_cmd)
-            if read_result.exit_code == 0 and read_result.stdout:
-                pre_content = read_result.stdout
+            read_content, _read_err = self._read_text_content(path)
+            if read_content is not None:
+                pre_content = read_content
 
         # ── Line-ending preservation (Roo Code pattern) ──────────────
         # If the file existed with CRLF endings and the agent's content
@@ -1574,14 +1648,13 @@ class ShellFileOperations(FileOperations):
         if denied:
             return PatchResult(error=denied)
 
-        # Read current content
-        read_cmd = f"cat {self._escape_shell_arg(path)} 2>/dev/null"
-        read_result = self._exec(read_cmd)
-        
-        if read_result.exit_code != 0:
+        # Read current content (UTF-8 / GBK / tolerant decode)
+        content, read_err = self._read_text_content(path)
+        if read_err is not None:
+            return PatchResult(error=read_err)
+        if content is None:
             return PatchResult(error=f"Failed to read file: {path}")
         
-        content = read_result.stdout
         # Strip a leading UTF-8 BOM before matching so the fuzzy matcher and
         # the diff operate on clean content (a phantom U+FEFF before line 1
         # defeats an exact first-line match). write_file restores the BOM on
@@ -1627,9 +1700,8 @@ class ShellFileOperations(FileOperations):
         # failures (backend FS oddities, race with another task, truncated
         # pipe, etc.) that would otherwise return success-with-diff while the
         # file is unchanged on disk.
-        verify_cmd = f"cat {self._escape_shell_arg(path)} 2>/dev/null"
-        verify_result = self._exec(verify_cmd)
-        if verify_result.exit_code != 0:
+        verify_text, verify_err = self._read_text_content(path)
+        if verify_err is not None or verify_text is None:
             return PatchResult(error=f"Post-write verification failed: could not re-read {path}")
         # Normalize line endings before comparing.  On Windows, Python's
         # default text-mode ``open()`` translates ``\n`` → ``\r\n`` on
@@ -1642,7 +1714,7 @@ class ShellFileOperations(FileOperations):
         # marker on disk but ``new_content`` is the BOM-less string we
         # matched against, so the comparison must drop it to stay
         # apples-to-apples.
-        _verify_bomless, _ = _strip_bom(verify_result.stdout)
+        _verify_bomless, _ = _strip_bom(verify_text)
         _verify_stdout_normalized = _verify_bomless.replace("\r\n", "\n").replace("\r", "\n")
         _new_content_normalized = new_content.replace("\r\n", "\n").replace("\r", "\n")
         if _verify_stdout_normalized != _new_content_normalized:

@@ -60,7 +60,11 @@ import type {
   ToolsetInfo,
   ToolsetModelsResponse
 } from '@/types/hermes'
-import { assertNousOAuthAllowed, filterOAuthProvidersForDistribution } from '@/lib/distribution'
+import {
+  assertNousOAuthAllowed,
+  filterModelProvidersForDistribution,
+  filterOAuthProvidersForDistribution
+} from '@/lib/distribution'
 
 // Desktop startup fires a burst of read-only data calls (config, profiles,
 // model info/options, cron) the moment the backend passes readiness. On a
@@ -1255,7 +1259,7 @@ export function getUsageAnalytics(days = 30): Promise<AnalyticsResponse> {
   })
 }
 
-export function getGlobalModelOptions(opts?: {
+export async function getGlobalModelOptions(opts?: {
   refresh?: boolean
   includeUnconfigured?: boolean
   explicitOnly?: boolean
@@ -1274,11 +1278,16 @@ export function getGlobalModelOptions(opts?: {
     params.set('explicit_only', '1')
   }
 
-  return window.hermesDesktop.api<ModelOptionsResponse>({
+  const response = await window.hermesDesktop.api<ModelOptionsResponse>({
     ...profileScoped(),
     path: params.size > 0 ? `/api/model/options?${params.toString()}` : '/api/model/options',
     timeoutMs: STARTUP_REQUEST_TIMEOUT_MS
   })
+
+  return {
+    ...response,
+    providers: filterModelProvidersForDistribution(response.providers ?? [])
+  }
 }
 
 export interface RecommendedDefaultModel {

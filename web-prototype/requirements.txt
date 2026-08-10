@@ -1,0 +1,6 @@
+# GeneT Research Web 原型额外依赖（在已安装 hermes-agent 的环境上）
+fastapi>=0.115.0,<1
+uvicorn[standard]>=0.30.0,<1
+python-multipart>=0.0.9,<1
+pydantic>=2.0,<3
+anyio>=4.0,<5

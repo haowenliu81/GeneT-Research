@@ -2383,13 +2383,19 @@ async def fs_read_text(path: str):
         raise HTTPException(status_code=403, detail="File is not readable")
     except OSError as exc:
         raise HTTPException(status_code=400, detail=str(exc) or "File read failed")
+    try:
+        from agent.text_encoding import decode_text_bytes
+
+        text, _encoding = decode_text_bytes(data)
+    except Exception:
+        text = data.decode("utf-8", errors="replace")
     return {
         "binary": _fs_looks_binary(data[:4096]),
         "byteSize": st.st_size,
         "language": _FS_PREVIEW_LANGUAGE_BY_EXT.get(target.suffix.lower(), "text"),
         "mimeType": _fs_mime_type(target),
         "path": str(target),
-        "text": data.decode("utf-8", errors="replace"),
+        "text": text,
         "truncated": st.st_size > _FS_TEXT_PREVIEW_MAX_BYTES,
     }
 

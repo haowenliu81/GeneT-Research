@@ -112,6 +112,27 @@ function summarizeErrorMessage(message: string, fallback: string) {
   return message.length > 180 ? fallback : message || fallback
 }
 
+/** True when a fetch/RPC was cancelled (remount, tab switch, React Query). */
+export function isAbortError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') {
+    return false
+  }
+
+  const name = 'name' in error ? String((error as { name?: unknown }).name || '') : ''
+  const message = 'message' in error ? String((error as { message?: unknown }).message || '') : ''
+
+  // TimeoutError (and abort-with-timeout-reason) must still toast.
+  if (name === 'TimeoutError' || /timed out/i.test(message)) {
+    return false
+  }
+
+  if (name === 'AbortError') {
+    return true
+  }
+
+  return /signal is aborted/i.test(message) || /The operation was aborted/i.test(message)
+}
+
 function readableError(error: unknown, fallback: string): { message: string; detail?: string } {
   const raw = error instanceof Error ? error.message : typeof error === 'string' ? error : fallback
   const unwrapped = raw.match(/Error invoking remote method '[^']+': Error: (.+)$/)?.[1] ?? raw
@@ -156,6 +177,12 @@ export function notify(input: NotificationInput): string {
 }
 
 export function notifyError(error: unknown, fallback: string): string {
+  // Cancelled in-flight loads (settings remount, query supersede) must not
+  // toast — browsers report those as "signal is aborted without reason".
+  if (isAbortError(error)) {
+    return ''
+  }
+
   const readable = readableError(error, fallback)
 
   return notify({

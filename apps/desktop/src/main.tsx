@@ -13,8 +13,12 @@ import { HapticsProvider } from './components/haptics-provider'
 import { I18nProvider } from './i18n'
 import { installClipboardShim } from './lib/clipboard'
 import { queryClient } from './lib/query-client'
+import { installHermesWebBridge } from '@/lib/web-bridge'
 import { ThemeProvider } from './themes/context'
 
+// When served as a browser SPA (no Electron preload), install the remote
+// same-origin bridge before any React tree mounts.
+installHermesWebBridge()
 installClipboardShim()
 
 // The perf probe ships in dev, and in a production build ONLY when explicitly

@@ -13,6 +13,7 @@ import {
   validateProviderCredential
 } from '@/hermes'
 import { evaluateRuntimeReadiness, type RuntimeReadinessResult } from '@/lib/runtime-readiness'
+import { filterOAuthProvidersForDistribution } from '@/lib/distribution'
 import { notify, notifyError } from '@/store/notifications'
 import type { ModelOptionProvider, OAuthProvider, OAuthStartResponse } from '@/types/hermes'
 
@@ -374,7 +375,8 @@ async function refreshProviders() {
   providersRefreshPromise = (async () => {
     try {
       const { providers } = await listOAuthProviders()
-      patch({ mode: providers.length > 0 ? 'oauth' : 'apikey', providers })
+      const filtered = filterOAuthProvidersForDistribution(providers)
+      patch({ mode: filtered.length > 0 ? 'oauth' : 'apikey', providers: filtered })
     } catch {
       patch({ mode: 'apikey', providers: [] })
     } finally {
@@ -518,17 +520,9 @@ export async function refreshOnboarding(ctx: OnboardingContext) {
 
   if (shouldPreserveConfiguredOnFallback(runtime, state)) {
     // Gateway probes timed out but the user was already configured — don't
-    // downgrade to the blocking onboarding overlay. Surface a non-blocking
-    // notification with a stable id so repeated calls during an outage dedup
-    // instead of stacking toasts.
-    notify({
-      id: 'runtime-not-ready',
-      kind: 'error',
-      title: 'Runtime not ready',
-      message:
-        'Hermes Desktop could not verify the running backend on startup. Some features may be unavailable until the gateway is reachable.'
-    })
-
+    // downgrade to the blocking onboarding overlay. Stay quiet: a startup race
+    // or brief WS blip is common (especially research-web), and toasting here
+    // is pure noise when chat reconnects moments later.
     return false
   }
 

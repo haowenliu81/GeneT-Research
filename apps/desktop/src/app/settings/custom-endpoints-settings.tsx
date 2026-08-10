@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -19,6 +20,7 @@ import type { CustomEndpoint, CustomEndpointUpdate } from '@/types/hermes'
 import { EmptyState, LoadingState, Pill, SectionHeading, SettingsContent } from './primitives'
 
 interface CustomEndpointsSettingsProps {
+  leading?: ReactNode
   onConfigSaved?: () => void
   onMainModelChanged?: (provider: string, model: string) => void
 }
@@ -73,7 +75,11 @@ function toPayload(form: EndpointForm): CustomEndpointUpdate {
   }
 }
 
-export function CustomEndpointsSettings({ onConfigSaved, onMainModelChanged }: CustomEndpointsSettingsProps) {
+export function CustomEndpointsSettings({
+  leading,
+  onConfigSaved,
+  onMainModelChanged
+}: CustomEndpointsSettingsProps) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)
@@ -226,6 +232,7 @@ export function CustomEndpointsSettings({ onConfigSaved, onMainModelChanged }: C
 
   return (
     <SettingsContent>
+      {leading}
       <div className="space-y-6">
         <section>
           <SectionHeading icon={Globe} meta={`${endpoints.length}`} title="Custom Endpoints" />

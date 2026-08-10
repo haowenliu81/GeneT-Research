@@ -6925,6 +6925,8 @@ def test_session_info_includes_session_title(monkeypatch):
 
 def test_session_info_includes_install_warning_for_pip(monkeypatch):
     """pip installs surface install_warning; git installs don't (issue: pip/brew deprecation)."""
+    monkeypatch.delenv("HERMES_AIRGAP", raising=False)
+    monkeypatch.delenv("HERMES_RESEARCH_WEB", raising=False)
     monkeypatch.setattr("hermes_cli.config.detect_install_method", lambda: "pip")
 
     info = server._session_info(types.SimpleNamespace(tools=[], model="", provider=""))
@@ -6932,6 +6934,16 @@ def test_session_info_includes_install_warning_for_pip(monkeypatch):
     assert "install_warning" in info
     assert "pip" in info["install_warning"]
     assert "platform-support" in info["install_warning"]
+
+
+def test_session_info_omits_install_warning_in_research_web(monkeypatch):
+    """Vendored GeneT / research-web must not surface upstream pip deprecation."""
+    monkeypatch.setenv("HERMES_RESEARCH_WEB", "1")
+    monkeypatch.setattr("hermes_cli.config.detect_install_method", lambda: "pip")
+
+    info = server._session_info(types.SimpleNamespace(tools=[], model="", provider=""))
+
+    assert "install_warning" not in info
 
 
 def test_session_info_omits_install_warning_for_git(monkeypatch):

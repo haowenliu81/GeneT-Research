@@ -1538,9 +1538,22 @@ def dispatch(req: dict, transport: Optional[Transport] = None) -> dict | None:
         reset_transport(token)
 
 
-def _wait_agent(session: dict, rid: str, timeout: float = 30.0) -> dict | None:
+def _agent_init_timeout(default: float = 30.0) -> float:
+    """Seconds to wait for lazy AIAgent construction (env HERMES_AGENT_INIT_TIMEOUT)."""
+    raw = (os.environ.get("HERMES_AGENT_INIT_TIMEOUT") or "").strip()
+    if not raw:
+        return default
+    try:
+        value = float(raw)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def _wait_agent(session: dict, rid: str, timeout: float | None = None) -> dict | None:
     ready = session.get("agent_ready")
-    if ready is not None and not ready.wait(timeout=timeout):
+    wait_s = _agent_init_timeout() if timeout is None else timeout
+    if ready is not None and not ready.wait(timeout=wait_s):
         return _err(rid, 5032, "agent initialization timed out")
     err = session.get("agent_error")
     return _err(rid, 5032, err) if err else None
@@ -3841,9 +3854,14 @@ def _session_info(agent, session: dict | None = None) -> dict:
             is_unsupported_install_method,
         )
 
-        _install_method = detect_install_method()
-        if is_unsupported_install_method(_install_method):
-            info["install_warning"] = format_unsupported_install_warning(_install_method)
+        # GeneT research-web / air-gap ships a vendored tree; upstream pip
+        # deprecation (and its public docs URL) must not surface in session.info.
+        _airgap = os.environ.get("HERMES_AIRGAP", "").strip() == "1"
+        _research_web = os.environ.get("HERMES_RESEARCH_WEB", "").strip() == "1"
+        if not (_airgap or _research_web):
+            _install_method = detect_install_method()
+            if is_unsupported_install_method(_install_method):
+                info["install_warning"] = format_unsupported_install_warning(_install_method)
     except Exception:
         pass
     try:

@@ -1,0 +1,6 @@
+{
+  "kind": "genet-research-desktop-web",
+  "builtAt": "2026-08-07T03:58:22.292Z",
+  "source": "apps/desktop",
+  "note": "Independent web port — not Electron"
+}
