@@ -98,7 +98,7 @@ declare global {
       setTranslucency?: (payload: { intensity: number }) => void
       setKeepAwake?: (on: boolean) => void
       setPreviewShortcutActive?: (active: boolean) => void
-      /** True for packaged GeneT biomedical builds (air-gapped Nous/Hermes official surfaces). */
+      /** Legacy flag; GeneT branding-only builds always report false. */
       isBiomedicalDistribution?: boolean
       openExternal: (url: string) => Promise<void>
       openPreviewInBrowser?: (url: string) => Promise<void>

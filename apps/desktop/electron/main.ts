@@ -202,7 +202,11 @@ const BIOMEDICAL_RUNTIME_ROOT = IS_PACKAGED
   : path.resolve(APP_ROOT, 'build', 'biomedical-runtime')
 const BIOMEDICAL_RUNTIME_MANIFEST: BiomedicalRuntimeManifest | null =
   loadBiomedicalRuntimeManifest(BIOMEDICAL_RUNTIME_ROOT)
-const IS_BIOMEDICAL_DISTRIBUTION = IS_PACKAGED && Boolean(BIOMEDICAL_RUNTIME_MANIFEST)
+// GeneT Research is branding-only (icon + product name). Keep Hermes original
+// home layout, providers, updates, and network flows — never engage biomedical
+// / air-gap distribution locks.
+const IS_BIOMEDICAL_DISTRIBUTION = false
+void BIOMEDICAL_RUNTIME_MANIFEST
 // Truthful macOS kernel major (Tahoe = 25). Product version lies (16 vs 26) per
 // build SDK, so gate Tahoe workarounds on Darwin instead.
 const DARWIN_MAJOR = IS_MAC ? Number.parseInt(os.release(), 10) || 0 : 0
@@ -573,7 +577,8 @@ function enableBiomedicalPlugin(pluginName: string): Promise<void> {
 }
 
 async function ensureBiomedicalRuntimeInstalled(): Promise<void> {
-  if (!BIOMEDICAL_RUNTIME_MANIFEST) {
+  // Branding-only GeneT builds never overlay Hermes home / source files.
+  if (!IS_BIOMEDICAL_DISTRIBUTION || !BIOMEDICAL_RUNTIME_MANIFEST) {
     return
   }
   if (biomedicalRuntimeInstallPromise) {

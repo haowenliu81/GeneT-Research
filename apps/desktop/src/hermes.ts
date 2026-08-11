@@ -1202,34 +1202,47 @@ export function deleteCronJob(jobId: string): Promise<{ ok: boolean }> {
   })
 }
 
-export function getProfiles(): Promise<ProfilesResponse> {
-  return window.hermesDesktop.api<ProfilesResponse>({
+export async function getProfiles(): Promise<ProfilesResponse> {
+  const response = await window.hermesDesktop.api<ProfilesResponse>({
     path: '/api/profiles',
     timeoutMs: STARTUP_REQUEST_TIMEOUT_MS
   })
+
+  // GeneT Desktop: no profile-management UI — only expose the default profile.
+  const profiles = response.profiles.filter(
+    profile => profile.is_default || profile.name === 'default' || !profile.name.trim()
+  )
+
+  if (profiles.length > 0) {
+    return { ...response, profiles }
+  }
+
+  return {
+    ...response,
+    profiles: [
+      {
+        has_env: false,
+        is_default: true,
+        model: null,
+        name: 'default',
+        path: '',
+        provider: null,
+        skill_count: 0
+      }
+    ]
+  }
 }
 
-export function createProfile(body: ProfileCreatePayload): Promise<{ name: string; ok: boolean; path: string }> {
-  return window.hermesDesktop.api<{ name: string; ok: boolean; path: string }>({
-    path: '/api/profiles',
-    method: 'POST',
-    body
-  })
+export function createProfile(_body: ProfileCreatePayload): Promise<{ name: string; ok: boolean; path: string }> {
+  return Promise.reject(new Error('Profile management is disabled in GeneT Research.'))
 }
 
-export function renameProfile(name: string, newName: string): Promise<{ name: string; ok: boolean; path: string }> {
-  return window.hermesDesktop.api<{ name: string; ok: boolean; path: string }>({
-    path: `/api/profiles/${encodeURIComponent(name)}`,
-    method: 'PATCH',
-    body: { new_name: newName }
-  })
+export function renameProfile(_name: string, _newName: string): Promise<{ name: string; ok: boolean; path: string }> {
+  return Promise.reject(new Error('Profile management is disabled in GeneT Research.'))
 }
 
-export function deleteProfile(name: string): Promise<{ ok: boolean; path: string }> {
-  return window.hermesDesktop.api<{ ok: boolean; path: string }>({
-    path: `/api/profiles/${encodeURIComponent(name)}`,
-    method: 'DELETE'
-  })
+export function deleteProfile(_name: string): Promise<{ ok: boolean; path: string }> {
+  return Promise.reject(new Error('Profile management is disabled in GeneT Research.'))
 }
 
 export function getProfileSoul(name: string): Promise<ProfileSoul> {

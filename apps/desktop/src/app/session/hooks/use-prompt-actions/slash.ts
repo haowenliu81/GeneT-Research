@@ -1,6 +1,5 @@
 import { type MutableRefObject, useCallback } from 'react'
 
-import { getProfiles } from '@/hermes'
 import type { Translations } from '@/i18n'
 import { type ChatMessage } from '@/lib/chat-messages'
 import { parseCommandDispatch, parseSlashCommand, sessionTitle } from '@/lib/chat-runtime'
@@ -15,10 +14,10 @@ import {
 import { setSessionYolo } from '@/lib/yolo-session'
 import { openCommandPalettePage } from '@/store/command-palette'
 import { setComposerDraft } from '@/store/composer'
-import { notify, notifyError } from '@/store/notifications'
+import { notify } from '@/store/notifications'
 import { setPetScale } from '@/store/pet-gallery'
 import { $petGenInput, openPetGenerate } from '@/store/pet-generate'
-import { $activeGatewayProfile, $newChatProfile, ensureGatewayProfile, normalizeProfileKey } from '@/store/profile'
+import { $activeGatewayProfile, normalizeProfileKey } from '@/store/profile'
 import {
   $connection,
   $sessions,
@@ -290,42 +289,22 @@ export function useSlashCommand(deps: SlashCommandDeps) {
             appendSessionTextMessage(sid, 'system', recordInput ? slashStatusText(command, result.error) : result.error)
           }
         },
-        // /profile selects which profile new chats open in — no app relaunch.
-        // A profile is per-session now, so an existing thread can't change its
-        // profile mid-stream; `/profile <name>` points the next new chat (and
-        // the current empty draft) at that profile's backend.
+        // GeneT Desktop: no profile-management UI — /profile only reports status.
         profile: async ({ arg }) => {
           const target = arg.trim()
           const current = normalizeProfileKey($activeGatewayProfile.get())
 
-          if (!target) {
+          if (!target || target === 'default') {
             notify({ kind: 'success', message: copy.profileStatus(current) })
 
             return
           }
 
-          try {
-            const { profiles } = await getProfiles()
-            const match = profiles.find(profile => profile.name === target)
-
-            if (!match) {
-              notify({
-                kind: 'error',
-                title: copy.unknownProfile,
-                message: copy.noProfileNamed(target, profiles.map(profile => profile.name).join(', '))
-              })
-
-              return
-            }
-
-            const key = normalizeProfileKey(match.name)
-
-            $newChatProfile.set(key)
-            await ensureGatewayProfile(key)
-            notify({ kind: 'success', message: copy.newChatsProfile(match.name) })
-          } catch (err) {
-            notifyError(err, copy.setProfileFailed)
-          }
+          notify({
+            kind: 'error',
+            title: copy.unknownProfile,
+            message: 'Profile management is disabled in GeneT Research.'
+          })
         },
         skin: async ({ arg, command, recordInput, sessionHint }) => {
           const sid = sessionHint || activeSessionIdRef.current

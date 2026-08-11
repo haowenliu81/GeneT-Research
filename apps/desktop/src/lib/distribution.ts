@@ -1,19 +1,14 @@
-import { isBlockedOfficialHermesUrl, isNousProviderId } from './airgap'
-
-/** Packaged GeneT biomedical distribution — Nous/Hermes official surfaces disabled. */
+/** GeneT packaging flag — always off so Hermes feature surfaces stay original. */
 export function isBiomedicalDistribution(): boolean {
-  return Boolean(typeof window !== 'undefined' && window.hermesDesktop?.isBiomedicalDistribution)
+  return false
 }
 
-/**
- * Settings → Providers → Accounts OAuth list.
- * Pass-through: settings UI is restored; About / air-gap URL blocks stay separate.
- */
+/** Pass-through. */
 export function filterOAuthProvidersForDistribution<T extends { id: string }>(providers: T[]): T[] {
   return providers
 }
 
-/** Settings → Providers → API Keys grouping. */
+/** Pass-through. */
 export function filterProviderKeyGroupsForDistribution<T extends { name: string }>(groups: T[]): T[] {
   return groups
 }
@@ -35,28 +30,19 @@ export function isLocalOrCustomModelProvider(provider: {
   return slug === 'custom' || slug === 'local' || slug === 'moa' || slug.startsWith('custom:')
 }
 
-/**
- * Model / MoA / fallback / picker provider list.
- * Pass-through so Settings / model pickers match a full restored catalog.
- */
+/** Pass-through. */
 export function filterModelProvidersForDistribution<T extends { is_user_defined?: boolean; slug: string }>(
   providers: T[]
 ): T[] {
   return providers
 }
 
-export function assertNousOAuthAllowed(providerId: string): void {
-  if (isBiomedicalDistribution() && isNousProviderId(providerId)) {
-    throw new Error('Nous Portal sign-in is disabled in GeneT Research.')
-  }
+export function assertNousOAuthAllowed(_providerId: string): void {
+  // GeneT does not block Nous OAuth.
 }
 
-export function canOpenExternalHref(href: string): boolean {
-  if (!isBiomedicalDistribution()) {
-    return true
-  }
-
-  return !isBlockedOfficialHermesUrl(href)
+export function canOpenExternalHref(_href: string): boolean {
+  return true
 }
 
-export { isBlockedOfficialHermesUrl, isNousProviderId }
+export { isBlockedOfficialHermesUrl, isNousProviderId } from './airgap'

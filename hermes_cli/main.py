@@ -11668,6 +11668,18 @@ def cmd_profile(args):
 
     action = getattr(args, "profile_action", None)
 
+    # GeneT Desktop removes profile-management UI; keep list/status read-only.
+    _blocked = {
+        "create", "delete", "rename", "export", "import", "clone",
+        "install", "update", "alias", "use",
+    }
+    if action in _blocked:
+        print(
+            "Error: GeneT Research does not include profile management. "
+            "Only the default profile is supported."
+        )
+        sys.exit(1)
+
     if action is None:
         # Bare `hermes profile` — show current profile status
         profile_name = get_active_profile_name()
@@ -12525,6 +12537,13 @@ def cmd_dashboard(args):
     # build gate, and start_server.
     _headless_backend = getattr(args, "headless_backend", False)
 
+    if not _headless_backend:
+        print(
+            "GeneT Research does not include the Hermes web dashboard. "
+            "Use the Desktop app, or `hermes serve` for the headless API."
+        )
+        sys.exit(1)
+
     # ── Unified profile launch routing ────────────────────────────────
     # The dashboard is a MACHINE management surface: it can read/write any
     # profile via the per-request ?profile= scoping. Running one dashboard
@@ -12758,9 +12777,11 @@ def cmd_dashboard(args):
 
 def cmd_dashboard_register(args):
     """Register a self-hosted dashboard OAuth client with Nous Portal."""
-    from hermes_cli.dashboard_register import cmd_dashboard_register as _impl
-
-    _impl(args)
+    print(
+        "GeneT Research does not include the Hermes web dashboard. "
+        "OAuth client registration is unavailable."
+    )
+    sys.exit(1)
 
 
 def cmd_gateway_enroll(args):

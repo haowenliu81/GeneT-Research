@@ -3,7 +3,7 @@
   "productName": "GeneT Research",
   "private": true,
   "version": "0.17.0-internal.6",
-  "description": "GeneT Research \u2014 biomedical AI-agent desktop.",
+  "description": "GeneT Research desktop (Hermes Agent branded).",
   "author": "Internal Biomedical AI",
   "type": "module",
   "main": "dist/electron-main.mjs",

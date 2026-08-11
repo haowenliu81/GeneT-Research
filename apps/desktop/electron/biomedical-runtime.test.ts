@@ -94,14 +94,13 @@ describe('installBiomedicalRuntime', () => {
     expect(fs.readFileSync(path.join(input.hermesHome, '.env'), 'utf8')).toBe(
       'OPENAI_API_KEY=secret\n\nGNT_PIPELINE_URL=http://pipeline.test:9809\n'
     )
-    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('model_catalog:')
-    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('enabled: false')
-    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('- nous')
+    // GeneT branding-only: do not rewrite Hermes model_catalog for air-gap.
+    expect(fs.existsSync(path.join(input.hermesHome, 'config.yaml'))).toBe(false)
     expect(enabled).toEqual(['canvas-artifact', 'gnt-pipeline'])
     expect(fs.existsSync(result.markerPath)).toBe(true)
   })
 
-  it('forces model_catalog air-gap defaults even when already installed', async () => {
+  it('does not rewrite model_catalog when already installed', async () => {
     const input = fixture()
     const options = {
       ...input,
@@ -113,11 +112,10 @@ describe('installBiomedicalRuntime', () => {
 
     const second = await installBiomedicalRuntime(options)
 
-    expect(second.changed).toBe(true)
-    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('enabled: false')
-    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('- nous')
+    expect(second.changed).toBe(false)
+    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).toContain('enabled: true')
+    expect(fs.readFileSync(path.join(input.hermesHome, 'config.yaml'), 'utf8')).not.toContain('- nous')
   })
-
   it('is idempotent and leaves an explicitly configured Pipeline URL unchanged', async () => {
     const input = fixture()
     const enabled: string[] = []
