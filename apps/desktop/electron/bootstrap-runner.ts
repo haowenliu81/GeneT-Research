@@ -1004,6 +1004,7 @@ async function runBootstrap(opts) {
       resourcesPath,
       emit
     })
+
     const installerKind = scriptInfo.kind || 'powershell'
 
     // 2. Fetch manifest
@@ -1107,11 +1108,11 @@ export {
   isPinnedCommit,
   // Exposed for testability
   parseStageResult,
+  resolveBundledInstallScript,
   resolveCheckoutHead,
   resolveInstallScript,
   resolveLocalInstallScript,
-  resolveBundledInstallScript,
-  resolveOfflineAgentRoot,
   resolveMarkerPinnedCommit,
+  resolveOfflineAgentRoot,
   runBootstrap
 }

@@ -229,14 +229,21 @@ describe('GNT result Canvas', () => {
     const cross = report.modules.find(module => module.key === 'crossvalidation')
 
     expect(med?.sections.map(section => section.title)).toEqual(
-      expect.arrayContaining(['表型拟合结论', '致病性 / ACMG', '临床反思', '可操作建议（科研）', '开放问题', '质控仲裁'])
+      expect.arrayContaining([
+        '表型拟合结论',
+        '致病性 / ACMG',
+        '临床反思',
+        '可操作建议（科研）',
+        '开放问题',
+        '质控仲裁'
+      ])
     )
     expect(med?.sections.some(section => section.items?.some(item => item.includes('未解释')))).toBe(true)
     expect(bio?.stats.some(stat => stat.label === '机制路径' && stat.value === '1')).toBe(true)
     expect(bio?.stats.some(stat => stat.label === '耗时' && stat.value === '30.5s')).toBe(true)
-    expect(cross?.sections.some(section => section.title === '仍待澄清的问题' && (section.items?.length || 0) >= 2)).toBe(
-      true
-    )
+    expect(
+      cross?.sections.some(section => section.title === '仍待澄清的问题' && (section.items?.length || 0) >= 2)
+    ).toBe(true)
   })
 
   it('generates a stable safe filename and a Chinese Canvas source without duplicating the raw case text', () => {
@@ -261,4 +268,3 @@ describe('GNT result Canvas', () => {
     expect(source).toContain('让 GeneT 深入解读')
   })
 })
-

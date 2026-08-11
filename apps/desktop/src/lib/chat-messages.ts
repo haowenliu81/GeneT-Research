@@ -299,6 +299,7 @@ export function displaySkillInvocationMessage(content: string): string | null {
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/-{2,}/g, '-')
     .replace(/^-|-$/g, '')
+
   const command = slug ? `/${slug}` : ''
   const markerIndex = content.lastIndexOf(SINGLE_SKILL_INSTRUCTION)
 

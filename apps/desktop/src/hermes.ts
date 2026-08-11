@@ -1,5 +1,10 @@
 import { JsonRpcGatewayClient } from '@hermes/shared'
 
+import {
+  assertNousOAuthAllowed,
+  filterModelProvidersForDistribution,
+  filterOAuthProvidersForDistribution
+} from '@/lib/distribution'
 import type {
   ActionResponse,
   ActionStatusResponse,
@@ -60,11 +65,6 @@ import type {
   ToolsetInfo,
   ToolsetModelsResponse
 } from '@/types/hermes'
-import {
-  assertNousOAuthAllowed,
-  filterModelProvidersForDistribution,
-  filterOAuthProvidersForDistribution
-} from '@/lib/distribution'
 
 // Desktop startup fires a burst of read-only data calls (config, profiles,
 // model info/options, cron) the moment the backend passes readiness. On a

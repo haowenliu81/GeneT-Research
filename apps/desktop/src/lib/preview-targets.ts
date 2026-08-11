@@ -91,13 +91,7 @@ const BARE_FILE_EXTENSIONS = new Set([
   'zsh'
 ])
 
-const BARE_FILE_NAMES = new Set([
-  'dockerfile',
-  'license',
-  'makefile',
-  'procfile',
-  'readme'
-])
+const BARE_FILE_NAMES = new Set(['dockerfile', 'license', 'makefile', 'procfile', 'readme'])
 
 function decodeLocalTarget(value: string): string {
   try {
@@ -150,9 +144,7 @@ export function localFileTargetFromText(value?: string | null): string | null {
   }
 
   const explicitPath =
-    /^file:\/\//i.test(target) ||
-    /^(?:\/|~[\\/]|\.{1,2}[\\/]|[a-z]:[\\/]|\\\\)/i.test(target) ||
-    /[\\/]/.test(target)
+    /^file:\/\//i.test(target) || /^(?:\/|~[\\/]|\.{1,2}[\\/]|[a-z]:[\\/]|\\\\)/i.test(target) || /[\\/]/.test(target)
 
   if (explicitPath) {
     return target

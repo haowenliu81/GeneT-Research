@@ -77,9 +77,8 @@ export function readPipelineUrl(hermesHome = resolveHermesHome()): string {
       continue
     }
 
-    const body = line.trim().startsWith('export ')
-      ? line.trim().slice(7).trimStart()
-      : line.trim()
+    const body = line.trim().startsWith('export ') ? line.trim().slice(7).trimStart() : line.trim()
+
     const raw = body.slice(PIPELINE_URL_ENV_KEY.length + 1)
     const unquoted = raw.replace(/^(['"])(.*)\1$/, '$2')
 
@@ -118,6 +117,7 @@ export function writePipelineUrl(
     if (lineDefinesKey(lines[i], PIPELINE_URL_ENV_KEY)) {
       lines[i] = nextLine
       found = true
+
       break
     }
   }

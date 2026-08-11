@@ -223,8 +223,17 @@ export function validateCanvasSource(source: string, fileName = `artifact${CANVA
         issues.push(issue(sourceFile, node, 'Canvas files may import only from @hermes/canvas.'))
       }
 
-      if (node.importClause?.name || node.importClause?.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings)) {
-        issues.push(issue(sourceFile, node, 'Use named imports from @hermes/canvas; default and namespace imports are not allowed.'))
+      if (
+        node.importClause?.name ||
+        (node.importClause?.namedBindings && ts.isNamespaceImport(node.importClause.namedBindings))
+      ) {
+        issues.push(
+          issue(
+            sourceFile,
+            node,
+            'Use named imports from @hermes/canvas; default and namespace imports are not allowed.'
+          )
+        )
       }
     } else if (ts.isImportEqualsDeclaration(node) || ts.isExportDeclaration(node)) {
       issues.push(issue(sourceFile, node, 'Import-equals and re-export declarations are not allowed in Canvas files.'))
@@ -243,7 +252,13 @@ export function validateCanvasSource(source: string, fileName = `artifact${CANVA
     }
 
     if (BLOCKED_LOOP_KINDS.has(node.kind)) {
-      issues.push(issue(sourceFile, node, 'Unbounded loop statements are not allowed; derive display data with finite array operations.'))
+      issues.push(
+        issue(
+          sourceFile,
+          node,
+          'Unbounded loop statements are not allowed; derive display data with finite array operations.'
+        )
+      )
     }
 
     if (ts.isCallExpression(node) && node.expression.kind === ts.SyntaxKind.ImportKeyword) {
@@ -267,7 +282,9 @@ export function validateCanvasSource(source: string, fileName = `artifact${CANVA
       ts.isStringLiteralLike(node.argumentExpression) &&
       BLOCKED_PROPERTIES.has(node.argumentExpression.text)
     ) {
-      issues.push(issue(sourceFile, node.argumentExpression, `${node.argumentExpression.text} is not allowed in Canvas files.`))
+      issues.push(
+        issue(sourceFile, node.argumentExpression, `${node.argumentExpression.text} is not allowed in Canvas files.`)
+      )
     }
 
     if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node)) {
@@ -294,10 +311,7 @@ export function validateCanvasSource(source: string, fileName = `artifact${CANVA
   }
 
   if (issues.length > 0) {
-    throw new CanvasCompileError(
-      issues.map(item => `${item.line}:${item.column} ${item.message}`).join('\n'),
-      issues
-    )
+    throw new CanvasCompileError(issues.map(item => `${item.line}:${item.column} ${item.message}`).join('\n'), issues)
   }
 }
 
@@ -323,10 +337,7 @@ export function transpileCanvasSource(source: string, fileName: string): string 
     const sourceFile = ts.createSourceFile(fileName, source, ts.ScriptTarget.ESNext, true, ts.ScriptKind.TSX)
     const issues = errors.map(diagnostic => diagnosticIssue(diagnostic, sourceFile))
 
-    throw new CanvasCompileError(
-      issues.map(item => `${item.line}:${item.column} ${item.message}`).join('\n'),
-      issues
-    )
+    throw new CanvasCompileError(issues.map(item => `${item.line}:${item.column} ${item.message}`).join('\n'), issues)
   }
 
   return result.outputText
@@ -351,12 +362,10 @@ async function readMetadata(metadataPath: string): Promise<CanvasCacheMetadata |
   try {
     const parsed = JSON.parse(await fs.promises.readFile(metadataPath, 'utf8')) as Partial<CanvasCacheMetadata>
 
-    return (
-      parsed.version === 1 &&
+    return parsed.version === 1 &&
       typeof parsed.assetRoot === 'string' &&
       typeof parsed.sourceHash === 'string' &&
       typeof parsed.sourcePath === 'string'
-    )
       ? (parsed as CanvasCacheMetadata)
       : null
   } catch {

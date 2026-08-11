@@ -223,6 +223,7 @@ describe('GntPipelineTool Canvas handoff', () => {
 
       return Promise.reject(new Error('poll later'))
     })
+
     const props = {
       args: {
         analysis_mode: 'single',

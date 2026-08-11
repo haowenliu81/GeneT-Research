@@ -75,11 +75,7 @@ function toPayload(form: EndpointForm): CustomEndpointUpdate {
   }
 }
 
-export function CustomEndpointsSettings({
-  leading,
-  onConfigSaved,
-  onMainModelChanged
-}: CustomEndpointsSettingsProps) {
+export function CustomEndpointsSettings({ leading, onConfigSaved, onMainModelChanged }: CustomEndpointsSettingsProps) {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [testing, setTesting] = useState(false)

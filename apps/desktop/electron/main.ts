@@ -30,6 +30,8 @@ import {
 } from 'electron'
 import nodePty from 'node-pty'
 
+import { isBlockedOfficialHermesUrl, isNousProviderId } from '../src/lib/airgap'
+
 import { stopBackendChild as stopBackendChildImpl } from './backend-child'
 import { dashboardFallbackArgs, sourceDeclaresServe } from './backend-command'
 import { createBackendConnectionState } from './backend-connection-state'
@@ -38,14 +40,13 @@ import { canImportHermesCli, verifyHermesCli } from './backend-probes'
 import { waitForDashboardPortAnnouncement } from './backend-ready'
 import { shouldLatchBackendStartFailure } from './backend-start-failure'
 import {
+  type BiomedicalRuntimeManifest,
   installBiomedicalRuntime,
-  loadBiomedicalRuntimeManifest,
-  type BiomedicalRuntimeManifest
+  loadBiomedicalRuntimeManifest
 } from './biomedical-runtime'
 import { detectRemoteDisplay, isWindowsBinaryPathInWsl, isWslEnvironment } from './bootstrap-platform'
 import { runBootstrap } from './bootstrap-runner'
 import { compileCanvasFile, isCanvasSourcePath } from './canvas-compiler'
-import { isBlockedOfficialHermesUrl, isNousProviderId } from '../src/lib/airgap'
 import {
   authModeFromStatus,
   buildGatewayWsUrl,
@@ -114,12 +115,12 @@ import {
   resolveTimeoutMs,
   TEXT_PREVIEW_SOURCE_MAX_BYTES
 } from './hardening'
+import { resolveBiomedicalDefaultHermesHome } from './hermes-home'
 import { createLinkTitleWindow, guardLinkTitleSession, readLinkTitleWindowTitle } from './link-title-window'
 import { ensureMainWindow } from './main-window-lifecycle'
 import { serializeJsonBody, setJsonRequestHeaders } from './oauth-net-request'
-import { createKeepAwake } from './power-save'
-import { resolveBiomedicalDefaultHermesHome } from './hermes-home'
 import { readPipelineUrl, writePipelineUrl } from './pipeline-env'
+import { createKeepAwake } from './power-save'
 import { decideProfileDeleteAction, profileNameFromDeleteRequest, resolveRouteProfile } from './profile-delete-routing'
 import { RemoteLivenessTracker, RemoteRevalidationCoordinator, revalidateRemoteConnection } from './remote-liveness'
 import {
@@ -197,11 +198,14 @@ const IS_MAC = process.platform === 'darwin'
 const IS_WINDOWS = process.platform === 'win32'
 const IS_WSL = isWslEnvironment()
 const APP_ROOT = app.getAppPath()
+
 const BIOMEDICAL_RUNTIME_ROOT = IS_PACKAGED
   ? path.join(process.resourcesPath, 'biomedical-runtime')
   : path.resolve(APP_ROOT, 'build', 'biomedical-runtime')
+
 const BIOMEDICAL_RUNTIME_MANIFEST: BiomedicalRuntimeManifest | null =
   loadBiomedicalRuntimeManifest(BIOMEDICAL_RUNTIME_ROOT)
+
 // GeneT Research is branding-only (icon + product name). Keep Hermes original
 // home layout, providers, updates, and network flows — never engage biomedical
 // / air-gap distribution locks.
@@ -540,6 +544,7 @@ let biomedicalRuntimeInstallPromise: Promise<unknown> | null = null
 
 function enableBiomedicalPlugin(pluginName: string): Promise<void> {
   const python = getVenvPython(VENV_ROOT)
+
   const environment = {
     ...process.env,
     HERMES_HOME,
@@ -561,9 +566,11 @@ function enableBiomedicalPlugin(pluginName: string): Promise<void> {
         if (stdout?.trim()) {
           rememberLog(`[biomedical] ${stdout.trim()}`)
         }
+
         if (stderr?.trim()) {
           rememberLog(`[biomedical] ${stderr.trim()}`)
         }
+
         if (error) {
           reject(new Error(`Could not enable bundled plugin "${pluginName}": ${error.message}`))
 
@@ -581,6 +588,7 @@ async function ensureBiomedicalRuntimeInstalled(): Promise<void> {
   if (!IS_BIOMEDICAL_DISTRIBUTION || !BIOMEDICAL_RUNTIME_MANIFEST) {
     return
   }
+
   if (biomedicalRuntimeInstallPromise) {
     await biomedicalRuntimeInstallPromise
 
@@ -7534,7 +7542,6 @@ function focusWindow(win) {
   win.focus()
 }
 
-
 function lockWindowTitle(win) {
   if (!win || win.isDestroyed()) {
     return
@@ -7547,7 +7554,7 @@ function lockWindowTitle(win) {
   }
 
   apply()
-  win.on('page-title-updated', (event) => {
+  win.on('page-title-updated', event => {
     event.preventDefault()
     apply()
   })
@@ -8684,8 +8691,7 @@ ipcMain.handle('hermes:api', async (_event, request) => {
 
     if (body && typeof body === 'object') {
       const provider =
-        (body as { provider?: unknown }).provider ??
-        (body as { main?: { provider?: unknown } }).main?.provider
+        (body as { provider?: unknown }).provider ?? (body as { main?: { provider?: unknown } }).main?.provider
 
       if (isNousProviderId(provider)) {
         throw new Error('Nous provider is disabled in GeneT Research.')
@@ -9064,7 +9070,6 @@ ipcMain.handle('hermes:setting:defaultProjectDir:pick', async () => {
 
   return { canceled: false, dir: result.filePaths[0] }
 })
-
 
 ipcMain.handle('hermes:setting:pipelineUrl:get', async () => {
   return {
@@ -9919,11 +9924,8 @@ function _extractDeepLink(argv) {
   }
 
   return (
-    argv.find(
-      a =>
-        typeof a === 'string' &&
-        DEEP_LINK_PROTOCOLS.some(protocol => a.startsWith(`${protocol}://`))
-    ) || null
+    argv.find(a => typeof a === 'string' && DEEP_LINK_PROTOCOLS.some(protocol => a.startsWith(`${protocol}://`))) ||
+    null
   )
 }
 

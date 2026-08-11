@@ -32,6 +32,7 @@ interface GntTaskSnapshot {
 }
 
 const STAGES = ['病例解析', 'VCF 注释', '动态图谱', 'MedReason', 'BioReason', '交叉验证'] as const
+
 const MODULES = [
   { index: '04', key: 'medreason', subtitle: '临床推理', title: 'MedReason' },
   { index: '05', key: 'bioreason', subtitle: '生物学推理', title: 'BioReason' },
@@ -255,9 +256,11 @@ export const GntPipelineTool: FC<ToolCallMessagePartProps> = ({ args, isError, r
 
   const snapshotResult = asRecord(snapshot?.result)
   const snapshotIsActive = Boolean(snapshot && ['submitting', 'queued', 'pending', 'running'].includes(snapshot.status))
+
   const snapshotIsTerminal = Boolean(
     snapshot && ['done', 'error', 'failed', 'cancelled', 'canceled', 'timeout'].includes(snapshot.status)
   )
+
   const normalized = snapshotIsActive
     ? { ...parsedResult, status: snapshot?.status, stage: snapshot?.stage }
     : Object.keys(snapshotResult).length > 0 &&
@@ -272,6 +275,7 @@ export const GntPipelineTool: FC<ToolCallMessagePartProps> = ({ args, isError, r
         : Object.keys(parsedResult).length
           ? parsedResult
           : snapshotResult
+
   const status = text(normalized.status || snapshot?.status || (isError ? 'error' : 'running'))
   const done = status === 'done' || status === 'partial_success'
   const partial = status === 'partial_success'
@@ -285,9 +289,11 @@ export const GntPipelineTool: FC<ToolCallMessagePartProps> = ({ args, isError, r
   const candidates = asArray(summary.candidate_variants).map(asRecord)
   const phenotypes = asArray(patient.phenotypes).map(text).filter(Boolean)
   const artifacts = asArray(normalized.artifacts).map(asRecord)
+
   const retryableModules = asArray(normalized.retryable_modules)
     .map(text)
     .filter(moduleKey => moduleKey && asRecord(modules[moduleKey]).retryable === true)
+
   const error = asRecord(normalized.error)
   const errorMessage = text(error.message || snapshot?.error)
 

@@ -1491,7 +1491,6 @@ export function ChatSidebar({
         )}
 
         {!showSessionSections && <SidebarBlankState onNewProject={openProjectCreate} />}
-
       </SidebarContent>
       <ProjectDialog />
     </Sidebar>

@@ -156,10 +156,7 @@ export const CanvasArtifactTool: FC<ToolCallMessagePartProps> = ({ args, isError
             </span>
           </div>
           <p
-            className={cn(
-              'mt-0.5 truncate text-[0.63rem]',
-              failed ? 'text-destructive' : 'text-(--ui-text-tertiary)'
-            )}
+            className={cn('mt-0.5 truncate text-[0.63rem]', failed ? 'text-destructive' : 'text-(--ui-text-tertiary)')}
           >
             {subtitle}
           </p>
@@ -210,7 +207,11 @@ export const CanvasArtifactTool: FC<ToolCallMessagePartProps> = ({ args, isError
               ))}
             </div>
           )}
-          <PreviewAttachment label={model.name ? `${model.name}.canvas.tsx` : undefined} source="tool-result" target={model.path} />
+          <PreviewAttachment
+            label={model.name ? `${model.name}.canvas.tsx` : undefined}
+            source="tool-result"
+            target={model.path}
+          />
           {model.sourceHash && (
             <p className="mt-1.5 truncate font-mono text-[0.58rem] text-(--ui-text-tertiary)">
               sha256 {model.sourceHash.slice(0, 12)}

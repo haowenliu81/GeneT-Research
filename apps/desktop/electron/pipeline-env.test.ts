@@ -53,8 +53,6 @@ describe('pipeline-env', () => {
   it('rejects non-origin URLs', () => {
     expect(isValidPipelineOrigin('http://host:9809/pipeline/run')).toBe(false)
     expect(normalizePipelineUrl(' http://host:9809/ ')).toBe('http://host:9809')
-    expect(resolveHermesHome({ HERMES_HOME: '/tmp/custom-hermes' })).toBe(
-      path.resolve('/tmp/custom-hermes')
-    )
+    expect(resolveHermesHome({ HERMES_HOME: '/tmp/custom-hermes' })).toBe(path.resolve('/tmp/custom-hermes'))
   })
 })

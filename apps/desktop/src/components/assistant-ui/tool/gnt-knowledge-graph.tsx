@@ -1,14 +1,14 @@
 'use client'
 
 import {
+  type CSSProperties,
+  type PointerEvent as ReactPointerEvent,
   useCallback,
   useEffect,
   useId,
   useMemo,
   useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent
+  useState
 } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -18,16 +18,16 @@ import { useZoomPan } from '@/components/ui/use-zoom-pan'
 import {
   GNT_EDGE_META,
   GNT_GRAPH_COLUMNS,
+  type GntGraphEdge,
   gntGraphEdgeCaption,
   gntGraphEdgeKey,
   gntGraphEdgeLabel,
+  type GntGraphNode,
   gntGraphNodeBadge,
   gntGraphNodeColors,
   gntGraphNodeKindLabel,
   gntGraphNodeSubtitle,
   gntGraphNodeTitle,
-  type GntGraphEdge,
-  type GntGraphNode,
   gntGraphPathEdges,
   gntGraphScalarProperties,
   graphColumnForType,
@@ -123,7 +123,11 @@ function applyResizeDelta(rect: WindowRect, edge: ResizeEdge, dx: number, dy: nu
     height,
     width,
     x: clamp(x, 8, Math.max(8, (typeof window === 'undefined' ? DEFAULT_WINDOW_WIDTH : window.innerWidth) - width - 8)),
-    y: clamp(y, 8, Math.max(8, (typeof window === 'undefined' ? DEFAULT_WINDOW_HEIGHT : window.innerHeight) - height - 8))
+    y: clamp(
+      y,
+      8,
+      Math.max(8, (typeof window === 'undefined' ? DEFAULT_WINDOW_HEIGHT : window.innerHeight) - height - 8)
+    )
   }
 }
 
@@ -148,13 +152,7 @@ function nodeTypeLabel(type: string): string {
   return gntGraphNodeKindLabel(type)
 }
 
-function cubicPoint(
-  t: number,
-  p0: number,
-  p1: number,
-  p2: number,
-  p3: number
-): number {
+function cubicPoint(t: number, p0: number, p1: number, p2: number, p3: number): number {
   const mt = 1 - t
 
   return mt * mt * mt * p0 + 3 * mt * mt * t * p1 + 3 * mt * t * t * p2 + t * t * t * p3
@@ -830,49 +828,55 @@ export function GntKnowledgeGraph({ graph }: { graph: NormalizedGntGraph }) {
     setPathIds(longestGntGraphChain(graph, start.id))
   }
 
-  const startInlineResize = useCallback((event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    const startY = event.clientY
-    const startHeight = viewportHeight
+  const startInlineResize = useCallback(
+    (event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      const startY = event.clientY
+      const startHeight = viewportHeight
 
-    const onMove = (move: PointerEvent) => {
-      setViewportHeight(
-        clamp(
-          Math.round(startHeight + (move.clientY - startY)),
-          MIN_INLINE_VIEWPORT_HEIGHT,
-          Math.min(MAX_INLINE_VIEWPORT_HEIGHT, Math.round(window.innerHeight * 0.75))
+      const onMove = (move: PointerEvent) => {
+        setViewportHeight(
+          clamp(
+            Math.round(startHeight + (move.clientY - startY)),
+            MIN_INLINE_VIEWPORT_HEIGHT,
+            Math.min(MAX_INLINE_VIEWPORT_HEIGHT, Math.round(window.innerHeight * 0.75))
+          )
         )
-      )
-    }
+      }
 
-    const onUp = () => {
-      window.removeEventListener('pointermove', onMove)
-    }
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove)
+      }
 
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp, { once: true })
-  }, [viewportHeight])
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp, { once: true })
+    },
+    [viewportHeight]
+  )
 
-  const startWindowResize = useCallback((edge: ResizeEdge, event: ReactPointerEvent<HTMLDivElement>) => {
-    event.preventDefault()
-    event.stopPropagation()
-    const startX = event.clientX
-    const startY = event.clientY
-    const startRect = windowRect
-    setResizingEdge(edge)
+  const startWindowResize = useCallback(
+    (edge: ResizeEdge, event: ReactPointerEvent<HTMLDivElement>) => {
+      event.preventDefault()
+      event.stopPropagation()
+      const startX = event.clientX
+      const startY = event.clientY
+      const startRect = windowRect
+      setResizingEdge(edge)
 
-    const onMove = (move: PointerEvent) => {
-      setWindowRect(applyResizeDelta(startRect, edge, move.clientX - startX, move.clientY - startY))
-    }
+      const onMove = (move: PointerEvent) => {
+        setWindowRect(applyResizeDelta(startRect, edge, move.clientX - startX, move.clientY - startY))
+      }
 
-    const onUp = () => {
-      setResizingEdge(null)
-      window.removeEventListener('pointermove', onMove)
-    }
+      const onUp = () => {
+        setResizingEdge(null)
+        window.removeEventListener('pointermove', onMove)
+      }
 
-    window.addEventListener('pointermove', onMove)
-    window.addEventListener('pointerup', onUp, { once: true })
-  }, [windowRect])
+      window.addEventListener('pointermove', onMove)
+      window.addEventListener('pointerup', onUp, { once: true })
+    },
+    [windowRect]
+  )
 
   const viewportProps = {
     activeEdgeKeys,

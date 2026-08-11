@@ -14,11 +14,9 @@ export function filterProviderKeyGroupsForDistribution<T extends { name: string 
 }
 
 /** True when a model-options provider slug is local / custom (or user-defined). */
-export function isLocalOrCustomModelProvider(provider: {
-  is_user_defined?: boolean
-  slug?: string
-}): boolean {
+export function isLocalOrCustomModelProvider(provider: { is_user_defined?: boolean; slug?: string }): boolean {
   const slug = (provider.slug ?? '').trim().toLowerCase()
+
   if (!slug) {
     return false
   }

@@ -628,9 +628,9 @@ export const ja = defineLocale({
         'アプリと GeneT エージェントを削除しますが、再インストール用に設定・チャット・シークレットは残します。',
       modeLiteConsequence: 'Chat GUI と GeneT エージェント（設定・チャット・シークレットは保持）',
       modeFullTitle: 'すべてアンインストール',
-      modeFullDesc: 'アプリ、エージェント、ユーザーデータ（設定・チャット・スケジュール・シークレット・ログ）をすべて削除します。',
-      modeFullConsequence:
-        'すべて — Chat GUI、GeneT エージェント、および設定・チャット・シークレット・ログ'
+      modeFullDesc:
+        'アプリ、エージェント、ユーザーデータ（設定・チャット・スケジュール・シークレット・ログ）をすべて削除します。',
+      modeFullConsequence: 'すべて — Chat GUI、GeneT エージェント、および設定・チャット・シークレット・ログ'
     },
     config: {
       none: 'なし',
@@ -1913,7 +1913,8 @@ export const ja = defineLocale({
     done: '完了',
     applyingBody:
       'GeneT Research アップデーターが独自のウィンドウで引き継ぎ、完了後に自動的に GeneT Research を再度開きます。更新中はご自分で GeneT Research を開き直さないでください。',
-    applyingBodyBackend: 'リモートバックエンドが更新を適用して再起動します。復帰すると GeneT Research が自動的に再接続します。',
+    applyingBodyBackend:
+      'リモートバックエンドが更新を適用して再起動します。復帰すると GeneT Research が自動的に再接続します。',
     applyingClose: 'このウィンドウは更新中に閉じ、その後 GeneT Research が自動的に再度開きます。',
     errorTitle: '更新が完了しませんでした',
     errorBody: 'ご安心ください。何も失われていません。今すぐ再試行できます。',
@@ -2292,7 +2293,8 @@ export const ja = defineLocale({
       askRestart: 'GeneT Research にサーバーの再起動を依頼',
       lookingRestart: taskId => `GeneT Research は再起動するプレビューサーバーを検索中です (${taskId})`,
       restartingTitle: 'プレビューサーバーを再起動中',
-      restartingMessage: 'GeneT Research はバックグラウンドで作業中です。進捗はプレビューコンソールで確認してください。',
+      restartingMessage:
+        'GeneT Research はバックグラウンドで作業中です。進捗はプレビューコンソールで確認してください。',
       startRestartFailed: message => `サーバー再起動を開始できませんでした: ${message}`,
       restartFailed: 'サーバーの再起動に失敗しました',
       hideConsole: 'プレビューコンソールを非表示',

@@ -186,6 +186,7 @@ function replaceManagedFile(
   if (!verifyRegularFile(payload, entry.sha256)) {
     throw new Error(`Biomedical runtime payload checksum failed: ${entry.source}`)
   }
+
   if (verifyRegularFile(target, entry.sha256)) {
     return false
   }
@@ -262,9 +263,8 @@ function replaceManagedDirectory(
 function ensureEnvDefault(hermesHome: string, key: string, value: string, backupRoot: string): boolean {
   const envPath = path.join(hermesHome, '.env')
   const original = fs.existsSync(envPath) ? fs.readFileSync(envPath, 'utf8') : ''
-  const existing = original
-    .split(/\r?\n/)
-    .find(line => line.trimStart().startsWith(`${key}=`))
+
+  const existing = original.split(/\r?\n/).find(line => line.trimStart().startsWith(`${key}=`))
 
   if (existing) {
     return false
@@ -297,6 +297,7 @@ export function loadBiomedicalRuntimeManifest(payloadRoot: string): BiomedicalRu
   if (!manifest) {
     return null
   }
+
   if (
     manifest.schemaVersion !== 1 ||
     !manifest.distribution?.version ||
@@ -306,6 +307,7 @@ export function loadBiomedicalRuntimeManifest(payloadRoot: string): BiomedicalRu
   ) {
     throw new Error(`Biomedical runtime manifest is malformed: ${manifestPath}`)
   }
+
   if (canonicalManifestHash(manifest) !== manifest.manifestHash) {
     throw new Error(`Biomedical runtime manifest checksum failed: ${manifestPath}`)
   }
@@ -324,15 +326,15 @@ export async function installBiomedicalRuntime(
 
   const { legacyPath, readPath, writePath: markerPath } = resolveBiomedicalMarkerPaths(options.hermesHome)
   const marker = readPath ? readJson(readPath) : null
+
   const filesMatch = manifest.files.every(entry =>
     verifyRegularFile(resolveInside(scopeRoot(entry.scope, options), entry.target), entry.sha256)
   )
+
   const directoriesMatch = manifest.directories.every(entry => directoryMatches(entry, options))
+
   const alreadyInstalled =
-    marker?.schemaVersion === 1 &&
-    marker?.manifestHash === manifest.manifestHash &&
-    filesMatch &&
-    directoriesMatch
+    marker?.schemaVersion === 1 && marker?.manifestHash === manifest.manifestHash && filesMatch && directoriesMatch
 
   if (alreadyInstalled) {
     if (readPath && readPath !== markerPath) {
@@ -377,17 +379,13 @@ export async function installBiomedicalRuntime(
   for (const entry of manifest.files) {
     changed = replaceManagedFile(entry, options, backupRoot) || changed
   }
+
   for (const entry of manifest.directories) {
     changed = replaceManagedDirectory(entry, options, backupRoot) || changed
   }
 
   changed =
-    ensureEnvDefault(
-      options.hermesHome,
-      'GNT_PIPELINE_URL',
-      manifest.defaults.gntPipelineUrl,
-      backupRoot
-    ) || changed
+    ensureEnvDefault(options.hermesHome, 'GNT_PIPELINE_URL', manifest.defaults.gntPipelineUrl, backupRoot) || changed
 
   for (const plugin of manifest.plugins) {
     await options.enablePlugin(plugin)

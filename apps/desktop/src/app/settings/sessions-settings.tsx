@@ -40,25 +40,28 @@ export function SessionsSettings() {
   const [loading, setLoading] = useState(true)
   const [busyId, setBusyId] = useState<string | null>(null)
 
-  const load = useCallback(async (signal?: { cancelled: boolean }) => {
-    setLoading(true)
+  const load = useCallback(
+    async (signal?: { cancelled: boolean }) => {
+      setLoading(true)
 
-    try {
-      const result = await listAllProfileSessions(ARCHIVED_FETCH_LIMIT, 0, 'only')
+      try {
+        const result = await listAllProfileSessions(ARCHIVED_FETCH_LIMIT, 0, 'only')
 
-      if (!signal?.cancelled) {
-        setLocalSessions(result.sessions)
+        if (!signal?.cancelled) {
+          setLocalSessions(result.sessions)
+        }
+      } catch (err) {
+        if (!signal?.cancelled) {
+          notifyError(err, s.failedLoad)
+        }
+      } finally {
+        if (!signal?.cancelled) {
+          setLoading(false)
+        }
       }
-    } catch (err) {
-      if (!signal?.cancelled) {
-        notifyError(err, s.failedLoad)
-      }
-    } finally {
-      if (!signal?.cancelled) {
-        setLoading(false)
-      }
-    }
-  }, [s.failedLoad])
+    },
+    [s.failedLoad]
+  )
 
   useEffect(() => {
     const signal = { cancelled: false }

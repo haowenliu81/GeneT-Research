@@ -167,9 +167,7 @@ export function replaceFilePreviewTabTarget(tabId: `file:${string}`, target: Pre
   }
 
   const nextId = filePreviewTabId(target)
-  $filePreviewTabs.set(
-    current.map((tab, itemIndex) => (itemIndex === index ? { id: nextId, target } : tab))
-  )
+  $filePreviewTabs.set(current.map((tab, itemIndex) => (itemIndex === index ? { id: nextId, target } : tab)))
 
   if ($rightRailActiveTabId.get() === tabId) {
     selectRightRailTab(nextId)

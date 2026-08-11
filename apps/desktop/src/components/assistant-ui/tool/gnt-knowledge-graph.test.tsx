@@ -1,8 +1,8 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { normalizeGntGraph } from '@/lib/gnt-graph'
 import { computeFitScale } from '@/components/ui/use-zoom-pan'
+import { normalizeGntGraph } from '@/lib/gnt-graph'
 
 import { GntKnowledgeGraph } from './gnt-knowledge-graph'
 
@@ -165,12 +165,12 @@ describe('GntKnowledgeGraph', () => {
     expect(view.container.querySelector('[data-node-badge="variant"]')?.textContent).toBe('MODERATE')
     expect(view.container.querySelector('[data-node-subtitle="phenotype"]')?.textContent).toContain('HP:0003077')
     expect(view.getByText('LDLR p.His583Tyr')).toBeTruthy()
-    expect(
-      view.container.querySelector('[data-edge-caption="patient|phenotype|has_phenotype"]')?.textContent
-    ).toBe('存在体征')
-    expect(
-      view.container.querySelector('[data-edge-caption="gene|disease|gene_disease_validity"]')?.textContent
-    ).toBe('临床吻合')
+    expect(view.container.querySelector('[data-edge-caption="patient|phenotype|has_phenotype"]')?.textContent).toBe(
+      '存在体征'
+    )
+    expect(view.container.querySelector('[data-edge-caption="gene|disease|gene_disease_validity"]')?.textContent).toBe(
+      '临床吻合'
+    )
   })
 
   it('exposes content zoom controls in the resizable graph window', () => {
@@ -180,8 +180,8 @@ describe('GntKnowledgeGraph', () => {
     fireEvent.click(view.getByRole('button', { name: /缩放窗口/ }))
     expect(view.getByText(/滚轮缩放内容/)).toBeTruthy()
     expect(view.container.ownerDocument.querySelectorAll('[data-slot="gnt-graph-window-resize"]')).toHaveLength(8)
-    expect(view.container.ownerDocument.querySelectorAll('[data-slot="gnt-graph-content-zoom"]').length).toBeGreaterThan(
-      0
-    )
+    expect(
+      view.container.ownerDocument.querySelectorAll('[data-slot="gnt-graph-content-zoom"]').length
+    ).toBeGreaterThan(0)
   })
 })

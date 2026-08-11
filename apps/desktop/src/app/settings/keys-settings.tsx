@@ -70,8 +70,7 @@ export function KeysSettings({ view }: KeysSettingsProps) {
 
       const entries = Object.entries(vars)
         .filter(
-          ([key, info]) =>
-            !info.channel_managed && cats.includes(asText(info.category)) && includeKeyForView(v, key)
+          ([key, info]) => !info.channel_managed && cats.includes(asText(info.category)) && includeKeyForView(v, key)
         )
         .sort(([a], [b]) => a.localeCompare(b))
 

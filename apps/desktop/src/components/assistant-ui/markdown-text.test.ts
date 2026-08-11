@@ -5,9 +5,13 @@ import { preprocessMarkdown } from '@/lib/markdown-preprocess'
 describe('preprocessMarkdown', () => {
   it('links bare output filenames to the directory declared earlier in the reply', () => {
     const output = preprocessMarkdown(
-      ['两个文件已生成，放在 `~/空肚子吃饭/` 目录下：', '', '| 文件 | 大小 |', '| --- | --- |', '| `剧本.md` | 10 KB |'].join(
-        '\n'
-      )
+      [
+        '两个文件已生成，放在 `~/空肚子吃饭/` 目录下：',
+        '',
+        '| 文件 | 大小 |',
+        '| --- | --- |',
+        '| `剧本.md` | 10 KB |'
+      ].join('\n')
     )
 
     expect(output).toContain('`~/空肚子吃饭/`')

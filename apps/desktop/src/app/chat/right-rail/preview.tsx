@@ -97,11 +97,7 @@ export function ChatPreviewRail({ onRestartServer, setTitlebarToolGroup }: ChatP
 
   useEffect(() => {
     for (const tab of filePreviewTabs) {
-      if (
-        tab.target.previewKind !== 'canvas' ||
-        !tab.target.path ||
-        refreshedCanvasTabsRef.current.has(tab.id)
-      ) {
+      if (tab.target.previewKind !== 'canvas' || !tab.target.path || refreshedCanvasTabsRef.current.has(tab.id)) {
         continue
       }
 

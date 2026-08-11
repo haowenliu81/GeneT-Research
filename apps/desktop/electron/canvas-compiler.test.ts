@@ -50,7 +50,10 @@ describe('Canvas compiler', () => {
     const first = await compileCanvasFile({ assetRoot, cacheRoot, sourcePath })
     const second = await compileCanvasFile({ assetRoot, cacheRoot, sourcePath })
     const html = await fs.promises.readFile(first.htmlPath, 'utf8')
-    const compiledModule = await fs.promises.readFile(path.join(path.dirname(first.htmlPath), 'canvas-module.js'), 'utf8')
+    const compiledModule = await fs.promises.readFile(
+      path.join(path.dirname(first.htmlPath), 'canvas-module.js'),
+      'utf8'
+    )
 
     expect(second.url).toBe(first.url)
     expect(second.canvasId).toBe(first.canvasId)

@@ -526,8 +526,7 @@ export const en: Translations = {
       modeGuiDesc: 'Remove this desktop app. The GeneT agent, your config, and chats all stay.',
       modeGuiConsequence: 'the desktop Chat GUI (this app and its data)',
       modeLiteTitle: 'Uninstall GUI + agent, keep my data',
-      modeLiteDesc:
-        'Remove the app and the GeneT agent, but keep config, chats, and secrets for a future reinstall.',
+      modeLiteDesc: 'Remove the app and the GeneT agent, but keep config, chats, and secrets for a future reinstall.',
       modeLiteConsequence: 'the Chat GUI and the GeneT agent (config, chats, and secrets are kept)',
       modeFullTitle: 'Uninstall everything',
       modeFullDesc: 'Remove the app, the agent, and all user data — config, chats, scheduled jobs, secrets, logs.',
@@ -1686,7 +1685,8 @@ export const en: Translations = {
       createFailed: 'Could not create project',
       staleBackend:
         'Update the GeneT Research backend to create projects — your backend is older than this desktop app (Settings → Updates → Backend).',
-      deleteConfirm: 'This removes the saved project from GeneT Research. Files, git repos, and worktrees stay untouched.',
+      deleteConfirm:
+        'This removes the saved project from GeneT Research. Files, git repos, and worktrees stay untouched.',
       startWork: 'New worktree',
       newWorktreeTitle: 'New worktree',
       newWorktreeDesc: 'Name the branch for this worktree.',
@@ -1977,7 +1977,8 @@ export const en: Translations = {
     maybeLater: 'Maybe later',
     moreChanges: count => `+ ${count} more change${count === 1 ? '' : 's'} included.`,
     manualTitle: 'Update from your terminal',
-    manualBody: 'You installed GeneT Research from the command line, so updates run there too. Paste this into your terminal:',
+    manualBody:
+      'You installed GeneT Research from the command line, so updates run there too. Paste this into your terminal:',
     manualPickedUp: 'GeneT Research will pick up the new version next time you launch it.',
     guiSkewTitle: 'Update the desktop app',
     guiSkewBody:
@@ -2071,7 +2072,8 @@ export const en: Translations = {
       xai: { short: 'Grok models', description: 'Direct access to xAI Grok models.' },
       local: {
         short: 'self-hosted',
-        description: 'Point GeneT Research at a local or self-hosted OpenAI-compatible endpoint (vLLM, llama.cpp, Ollama, etc).'
+        description:
+          'Point GeneT Research at a local or self-hosted OpenAI-compatible endpoint (vLLM, llama.cpp, Ollama, etc).'
       }
     },
     backToSignIn: 'Back to sign in',
@@ -2373,7 +2375,8 @@ export const en: Translations = {
       showConsole: 'Show preview console',
       hideDevTools: 'Hide preview DevTools',
       openDevTools: 'Open preview DevTools',
-      finishedRestarting: message => `GeneT Research finished restarting the preview server${message ? `: ${message}` : ''}`,
+      finishedRestarting: message =>
+        `GeneT Research finished restarting the preview server${message ? `: ${message}` : ''}`,
       failedRestarting: message => `Server restart failed: ${message}`,
       unknownError: 'unknown error',
       restartedTitle: 'Preview server restarted',
@@ -2597,7 +2600,8 @@ export const en: Translations = {
     sudoSendFailed: 'Could not send sudo password',
     secretSendFailed: 'Could not send secret',
     sudoTitle: 'Administrator password',
-    sudoDesc: 'GeneT Research needs your sudo password to run a privileged command. It is sent only to your local agent.',
+    sudoDesc:
+      'GeneT Research needs your sudo password to run a privileged command. It is sent only to your local agent.',
     sudoPlaceholder: 'sudo password',
     secretTitle: 'Secret required',
     secretDesc: 'GeneT Research needs a credential to continue.',

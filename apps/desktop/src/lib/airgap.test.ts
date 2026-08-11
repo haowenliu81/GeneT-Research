@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  applyAirgapModelCatalogYaml,
-  isBlockedOfficialHermesUrl,
-  isNousProviderId
-} from './airgap'
+import { applyAirgapModelCatalogYaml, isBlockedOfficialHermesUrl, isNousProviderId } from './airgap'
 
 describe('isBlockedOfficialHermesUrl', () => {
   it('never blocks URLs (GeneT branding-only)', () => {

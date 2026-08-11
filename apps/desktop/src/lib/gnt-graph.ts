@@ -243,6 +243,7 @@ export function gntGraphEdgeLabel(edge: GntGraphEdge): string {
   const confidence = asRecord(edge.properties.confidence)
   const classification = asRecord(confidence.classification)
   const evidence = asRecord(edge.properties.evidence)
+
   const detail = text(
     classification.value ||
       confidence.tier ||
@@ -252,6 +253,7 @@ export function gntGraphEdgeLabel(edge: GntGraphEdge): string {
       edge.properties.strength,
     100
   )
+
   const label = GNT_EDGE_META[edge.type]?.label || edge.type
 
   return detail ? `${label} · ${detail}` : label
@@ -402,7 +404,9 @@ export function gntGraphNodeSubtitle(node: GntGraphNode): string {
   return ''
 }
 
-export function gntGraphNodeBadge(node: GntGraphNode): { label: string; tone: 'high' | 'moderate' | 'low' | 'info' } | null {
+export function gntGraphNodeBadge(
+  node: GntGraphNode
+): { label: string; tone: 'high' | 'moderate' | 'low' | 'info' } | null {
   const genomics = genomicsProps(node.properties)
   const impact = text(genomics.IMPACT || node.properties.impact || node.properties.severity, 24).toUpperCase()
 

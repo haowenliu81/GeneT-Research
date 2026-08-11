@@ -59,6 +59,7 @@ function fixture() {
       }
     ]
   }
+
   const manifest = { ...body, manifestHash: hash(JSON.stringify(body)), builtAt: new Date().toISOString() }
 
   fs.writeFileSync(path.join(payloadRoot, 'manifest.json'), JSON.stringify(manifest))
@@ -102,6 +103,7 @@ describe('installBiomedicalRuntime', () => {
 
   it('does not rewrite model_catalog when already installed', async () => {
     const input = fixture()
+
     const options = {
       ...input,
       enablePlugin: async () => void 0
@@ -119,6 +121,7 @@ describe('installBiomedicalRuntime', () => {
   it('is idempotent and leaves an explicitly configured Pipeline URL unchanged', async () => {
     const input = fixture()
     const enabled: string[] = []
+
     const options = {
       ...input,
       enablePlugin: async (name: string) => {
@@ -158,6 +161,7 @@ describe('installBiomedicalRuntime', () => {
 
   it('migrates a legacy install marker to the GeneT marker name', async () => {
     const input = fixture()
+
     const options = {
       ...input,
       enablePlugin: async () => void 0

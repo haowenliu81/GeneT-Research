@@ -273,10 +273,12 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
   const meta = MODULE_META.medreason
   const status = text(compact.status || fullModule.status, 64) || '未提供'
   const mode = text(compact.mode || fullModule.mode, 64)
+
   const message = text(
     compact.message || fullModule.message || fullModule.error || fullModule.reason || fullModule.note,
     400
   )
+
   const finalOutput = asRecord(fullModule.final_output)
   const hasFinal = Object.keys(finalOutput).length > 0
   const model = pickPrimaryModel(finalOutput)
@@ -289,12 +291,12 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
   const disambiguation = asRecord(finalOutput.disambiguation_result)
 
   const fitScore = number(phenotype.clinical_fit_score)
+
   const recommended = text(
-    reflection.recommended_classification ||
-      model.recommended_classification ||
-      qc.recommended_classification,
+    reflection.recommended_classification || model.recommended_classification || qc.recommended_classification,
     80
   )
+
   const acmgTier = text(pathogenicity.final_acmg_tier, 80)
   const consistency = text(reflection.consistency_evaluation, 80)
 
@@ -311,9 +313,7 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
       ? [
           {
             label: '评估模型',
-            value: String(
-              number(fullModule.evaluated_model_count) || asArray(finalOutput.evaluated_models).length
-            )
+            value: String(number(fullModule.evaluated_model_count) || asArray(finalOutput.evaluated_models).length)
           }
         ]
       : []),
@@ -338,17 +338,15 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
   }
 
   if (longText(phenotype.conclusion, 640)) {
-    const unexplained = stringList(phenotype.unexplained_phenotypes, 6, 160).map(
-      item => `未解释：${item}`
-    )
+    const unexplained = stringList(phenotype.unexplained_phenotypes, 6, 160).map(item => `未解释：${item}`)
 
     sections.push({
       title: '表型拟合结论',
       body: longText(phenotype.conclusion, 640),
-      items: [
-        ...stringList(phenotype.matched_phenotypes, 8, 160).map(item => `匹配：${item}`),
-        ...unexplained
-      ].slice(0, 12),
+      items: [...stringList(phenotype.matched_phenotypes, 8, 160).map(item => `匹配：${item}`), ...unexplained].slice(
+        0,
+        12
+      ),
       tone: fitScore >= 0.6 ? 'success' : fitScore > 0 ? 'warning' : 'neutral'
     })
   }
@@ -362,9 +360,7 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
           ? `家系一致性：${text(pedigree.family_concordance_status, 80)}`
           : '',
         text(pedigree.allelic_phase_status, 80) ? `等位相位：${text(pedigree.allelic_phase_status, 80)}` : '',
-        text(pedigree.moi_conformance_status, 80)
-          ? `遗传模式符合：${text(pedigree.moi_conformance_status, 80)}`
-          : ''
+        text(pedigree.moi_conformance_status, 80) ? `遗传模式符合：${text(pedigree.moi_conformance_status, 80)}` : ''
       ].filter(Boolean),
       tone: 'info'
     })
@@ -393,10 +389,9 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
     sections.push({
       title: '临床反思',
       body: longText(reflection.reflection_summary, 720),
-      items: [
-        consistency ? `一致性：${consistency}` : '',
-        recommended ? `建议分级：${recommended}` : ''
-      ].filter(Boolean),
+      items: [consistency ? `一致性：${consistency}` : '', recommended ? `建议分级：${recommended}` : ''].filter(
+        Boolean
+      ),
       tone: consistency.toLowerCase() === 'inconsistent' ? 'warning' : 'neutral'
     })
   }
@@ -428,6 +423,7 @@ function buildMedReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
     ...stringList(reflection.open_questions, 4, 220),
     ...stringList(qc.open_questions, 4, 220)
   ]
+
   const uniqueQuestions = [...new Set(openQuestions)].slice(0, 10)
 
   if (uniqueQuestions.length) {
@@ -573,13 +569,15 @@ function buildBioReasonModule(compact: JsonRecord, fullModule: JsonRecord): GntC
 
   const headline =
     summary ||
-    (pairCount
-      ? `完成 ${okPairs || 0}/${pairCount} 对 Variant×Disease 生物学机制推断`
-      : 'BioReason 结果摘要')
+    (pairCount ? `完成 ${okPairs || 0}/${pairCount} 对 Variant×Disease 生物学机制推断` : 'BioReason 结果摘要')
 
   return {
     detail:
-      [reasonMode, pairCount ? `${okPairs || 0}/${pairCount} 对` : '', metrics.paths != null ? `${metrics.paths} 路径` : '']
+      [
+        reasonMode,
+        pairCount ? `${okPairs || 0}/${pairCount} 对` : '',
+        metrics.paths != null ? `${metrics.paths} 路径` : ''
+      ]
         .filter(Boolean)
         .join(' · ') || '未返回量化摘要',
     headline,
@@ -606,22 +604,23 @@ function buildCrossValidationModule(compact: JsonRecord, fullModule: JsonRecord)
   const meta = MODULE_META.crossvalidation
   const status = text(compact.status || fullModule.status, 64) || '未提供'
   const plan = asRecord(fullModule.reporting_plan)
+
   const message = text(
     compact.message || fullModule.message || fullModule.error || fullModule.reason || fullModule.note,
     400
   )
+
   const segregation = text(
     fullModule.segregation || fullModule.segregation_status || fullModule.verdict || fullModule.conclusion,
     400
   )
+
   const verdictCount = number(fullModule.per_variant_verdicts)
 
   const stats: GntCanvasModuleStat[] = [
     { label: '状态', value: status },
     ...(verdictCount ? [{ label: '变异裁决', value: String(verdictCount) }] : []),
-    ...(plan.primary_diagnosis != null
-      ? [{ label: '主诊断槽', value: text(plan.primary_diagnosis, 80) || '空' }]
-      : []),
+    ...(plan.primary_diagnosis != null ? [{ label: '主诊断槽', value: text(plan.primary_diagnosis, 80) || '空' }] : []),
     ...(plan.candidate_count != null ? [{ label: '候选', value: String(number(plan.candidate_count)) }] : []),
     ...(plan.secondary_count != null ? [{ label: '次要', value: String(number(plan.secondary_count)) }] : []),
     ...(plan.suppressed_count != null ? [{ label: '抑制', value: String(number(plan.suppressed_count)) }] : []),
@@ -679,6 +678,7 @@ function buildCrossValidationModule(compact: JsonRecord, fullModule: JsonRecord)
   }
 
   const primary = text(plan.primary_diagnosis, 80)
+
   const headline =
     segregation ||
     message ||
@@ -784,6 +784,7 @@ export function buildGntCanvasReport(
     .slice(0, 10)
 
   const crossvalidation = asRecord(full.crossvalidation)
+
   const modules = (['medreason', 'bioreason', 'crossvalidation'] as const).map(key =>
     moduleDetail(key, asRecord(compactModules[key]), full)
   )

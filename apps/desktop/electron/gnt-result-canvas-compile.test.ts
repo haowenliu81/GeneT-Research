@@ -21,9 +21,7 @@ describe('generated GNT result Canvas', () => {
         patient: { patient_id: 'P01', phenotypes: ['HP:0003323'] },
         pipeline_task_id: 'pipeline-1',
         summary: {
-          candidate_variants: [
-            { classification: 'VUS', gene: 'GENE1', id: 'chr1:1:A:G', label: 'NM_1:c.1A>G' }
-          ],
+          candidate_variants: [{ classification: 'VUS', gene: 'GENE1', id: 'chr1:1:A:G', label: 'NM_1:c.1A>G' }],
           graph_edge_count: 5,
           graph_node_count: 4,
           modules: {

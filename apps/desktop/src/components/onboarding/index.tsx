@@ -6,8 +6,8 @@ import { Codicon } from '@/components/ui/codicon'
 import { Input } from '@/components/ui/input'
 import { getGlobalModelOptions } from '@/hermes'
 import { useI18n } from '@/i18n'
-import { Check, ChevronDown, ChevronLeft, KeyRound, Loader2 } from '@/lib/icons'
 import { isBiomedicalDistribution } from '@/lib/distribution'
+import { Check, ChevronDown, ChevronLeft, KeyRound, Loader2 } from '@/lib/icons'
 import { isProviderSetupErrorMessage } from '@/lib/provider-setup-errors'
 import { cn } from '@/lib/utils'
 import { $desktopBoot, type DesktopBootState } from '@/store/boot'
@@ -400,6 +400,7 @@ function Header() {
 }
 
 export const FEATURED_ID = 'nous'
+
 export function featuredProviderId(): string | null {
   try {
     // Lazy import path avoided — distribution flag is sync on hermesDesktop.
@@ -408,6 +409,7 @@ export function featuredProviderId(): string | null {
     return FEATURED_ID
   }
 }
+
 const SHOW_ALL_KEY = 'hermes-onboarding-show-all-v1'
 
 const readShowAll = () => {
@@ -486,9 +488,7 @@ export function Picker({ ctx }: { ctx: OnboardingContext }) {
       <div className="grid max-h-[60dvh] gap-2 overflow-y-auto p-1">
         {featured ? <FeaturedProviderRow onSelect={select} provider={featured} /> : null}
         {/* Slot #2 — always visible, matching CANONICAL_PROVIDERS (Nous → Fireworks). */}
-        {!isBiomedicalDistribution() ? (
-          <FireworksProviderRow onClick={() => openKeyForm('FIREWORKS_API_KEY')} />
-        ) : null}
+        {!isBiomedicalDistribution() ? <FireworksProviderRow onClick={() => openKeyForm('FIREWORKS_API_KEY')} /> : null}
         {showRest ? (
           <>
             {rest.map(p => (

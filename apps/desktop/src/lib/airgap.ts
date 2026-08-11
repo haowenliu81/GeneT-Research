@@ -24,7 +24,9 @@ export function applyAirgapModelCatalogYaml(existing: string): { changed: boolea
 }
 
 export function isNousProviderId(value: unknown): boolean {
-  return String(value || '')
-    .trim()
-    .toLowerCase() === 'nous'
+  return (
+    String(value || '')
+      .trim()
+      .toLowerCase() === 'nous'
+  )
 }

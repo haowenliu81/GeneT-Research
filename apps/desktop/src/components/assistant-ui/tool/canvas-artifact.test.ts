@@ -49,8 +49,6 @@ describe('canvasArtifactViewModel', () => {
     )
 
     expect(model.errorCode).toBe('validation_failed')
-    expect(model.issues).toEqual([
-      { column: 9, line: 12, message: 'fetch is not allowed in Canvas files.' }
-    ])
+    expect(model.issues).toEqual([{ column: 9, line: 12, message: 'fetch is not allowed in Canvas files.' }])
   })
 })

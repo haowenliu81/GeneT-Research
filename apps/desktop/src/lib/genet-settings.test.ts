@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  GENET_SETTINGS,
-  isGatewayModeEnabled,
-  isKeysSettingsAllowlisted
-} from './genet-settings'
+import { GENET_SETTINGS, isGatewayModeEnabled, isKeysSettingsAllowlisted } from './genet-settings'
 
 describe('GENET_SETTINGS surface', () => {
   it('shows the default tool credential catalog', () => {

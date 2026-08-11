@@ -107,15 +107,10 @@ export function useZoomPan() {
   const zoomOut = useCallback(() => zoomAt(1 / BUTTON_STEP), [zoomAt])
 
   const fitToView = useCallback(
-    (
-      contentWidth: number,
-      contentHeight: number,
-      viewportWidth: number,
-      viewportHeight: number,
-      padding = 0.92
-    ) => {
+    (contentWidth: number, contentHeight: number, viewportWidth: number, viewportHeight: number, padding = 0.92) => {
       const scale = computeFitScale(contentWidth, contentHeight, viewportWidth, viewportHeight, padding)
       setTransform({ scale, x: 0, y: 0 })
+
       return scale
     },
     []

@@ -56,6 +56,7 @@ describe('GNT knowledge graph model', () => {
       },
       type: 'Variant'
     }
+
     const phenotype = {
       id: 'hp1',
       label: 'angiokeratoma',

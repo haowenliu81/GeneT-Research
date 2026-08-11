@@ -17,10 +17,7 @@ import { RowButton } from '@/components/ui/row-button'
 import { SearchField } from '@/components/ui/search-field'
 import { disconnectOAuthProvider, listOAuthProviders } from '@/hermes'
 import { useI18n } from '@/i18n'
-import {
-  filterOAuthProvidersForDistribution,
-  filterProviderKeyGroupsForDistribution
-} from '@/lib/distribution'
+import { filterOAuthProvidersForDistribution, filterProviderKeyGroupsForDistribution } from '@/lib/distribution'
 import { Check, ChevronDown, ChevronRight, KeyRound, Loader2, Terminal, Trash2 } from '@/lib/icons'
 import { normalize } from '@/lib/text'
 import { cn } from '@/lib/utils'
