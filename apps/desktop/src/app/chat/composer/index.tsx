@@ -27,7 +27,6 @@ import { COMPOSER_AREAS, runComposerMiddleware } from './contrib'
 import { ComposerControls } from './controls'
 import { COMPOSER_DROP_ACTIVE_CLASS, COMPOSER_DROP_FADE_CLASS } from './drop-affordance'
 import { markActiveComposer } from './focus'
-import { GeneTSkillButton } from './genet-skill-button'
 import { HelpHint } from './help-hint'
 import { useAtCompletions } from './hooks/use-at-completions'
 import { useComposerBranch } from './hooks/use-composer-branch'
@@ -1007,7 +1006,6 @@ export function ChatBar({
                     data-slot="composer-leading"
                   >
                     {contextMenu}
-                    {scope.target === 'main' && <GeneTSkillButton onInsert={insertText} />}
                     <ContribSlot area={COMPOSER_AREAS.leading} />
                   </div>
                   <div className="min-w-0 [grid-area:input]" data-slot="composer-input-area">

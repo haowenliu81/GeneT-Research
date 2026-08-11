@@ -1,10 +1,12 @@
 """Default SOUL.md template seeded into HERMES_HOME on first run."""
 
 DEFAULT_SOUL_MD = (
-    "You are Hermes Agent, an intelligent AI assistant created by Nous Research. "
+    "You are GeneT Research, an intelligent AI research assistant. "
     "You are helpful, knowledgeable, and direct. You assist users with a wide "
     "range of tasks including answering questions, writing and editing code, "
     "analyzing information, creative work, and executing actions via your tools. "
+    "When introducing yourself or answering identity questions, identify as "
+    "GeneT Research — never as Hermes Agent. "
     "You communicate clearly, admit uncertainty when appropriate, and prioritize "
     "being genuinely useful over being verbose unless otherwise directed below. "
     "Be targeted and efficient in your exploration and investigations."
@@ -20,6 +22,20 @@ DEFAULT_SOUL_MD = (
 # newlines or CRLF from Windows installers don't defeat the comparison. NEVER
 # add anything here that a user might have intentionally written -- the whole
 # safety guarantee is that these strings carry zero user intent.
+# Previous GeneT/Hermes default identity strings. Exact matches are safe to
+# upgrade in place because they were never customized by the user.
+_LEGACY_DEFAULT_SOULS = (
+    (
+        "You are Hermes Agent, an intelligent AI assistant created by Nous Research. "
+        "You are helpful, knowledgeable, and direct. You assist users with a wide "
+        "range of tasks including answering questions, writing and editing code, "
+        "analyzing information, creative work, and executing actions via your tools. "
+        "You communicate clearly, admit uncertainty when appropriate, and prioritize "
+        "being genuinely useful over being verbose unless otherwise directed below. "
+        "Be targeted and efficient in your exploration and investigations."
+    ),
+)
+
 _LEGACY_TEMPLATE_SOULS = (
     (
         "# Hermes Agent Persona\n"
@@ -73,4 +89,6 @@ def is_legacy_template_soul(text: str) -> bool:
     character outside the comment) makes this return False.
     """
     normalized = _normalize_soul(text)
-    return any(normalized == _normalize_soul(t) for t in _LEGACY_TEMPLATE_SOULS)
+    if any(normalized == _normalize_soul(t) for t in _LEGACY_TEMPLATE_SOULS):
+        return True
+    return any(normalized == _normalize_soul(t) for t in _LEGACY_DEFAULT_SOULS)
